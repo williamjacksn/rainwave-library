@@ -420,6 +420,7 @@ class Listener:
 
 
 class SongDict(TypedDict):
+    album_id: int
     album_name: str
     channels: list[int]
     raw_rating_avg: float
@@ -475,6 +476,10 @@ class Song:
     @property
     def added_on(self) -> dt.datetime:
         return dt.datetime.fromtimestamp(self.data.get("song_added_on"), tz=dt.UTC)
+
+    @property
+    def album_id(self) -> int:
+        return self.data["album_id"]
 
     @property
     def album_name(self) -> str:
@@ -1283,6 +1288,7 @@ def get_song(db: fort.PostgresDatabase, song_id: int) -> Song:
             group by song_id
         )
         select
+            a.album_id,
             a.album_name,
             coalesce(r.raw_rating_avg, 0) as raw_rating_avg,
             coalesce(r.raw_rating_count, 0) as raw_rating_count,

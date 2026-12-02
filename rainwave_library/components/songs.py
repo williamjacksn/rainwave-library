@@ -190,7 +190,13 @@ def songs_detail(
                         ],
                         htpy.tr[
                             htpy.th["Album"],
-                            htpy.td(".user-select-all")[song.album_name],
+                            htpy.td(".user-select-all")[
+                                htpy.a(
+                                    href=flask.url_for(
+                                        "albums_detail", album_id=song.album_id
+                                    ),
+                                )[song.album_name]
+                            ],
                         ],
                         htpy.tr[
                             htpy.th["Title"], htpy.td(".user-select-all")[song.title]
