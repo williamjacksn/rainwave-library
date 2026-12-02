@@ -48,6 +48,10 @@ def suggestion_page(
     staged_mp3_duration_seconds: float = 0.0,
 ) -> str:
     is_staff = flask.session.get("role") == "staff"
+    editable = is_staff or (
+        suggestion.is_owned_by(str(flask.g.discord_id or ""))
+        and suggestion.status in Suggestion.owner_editable_statuses
+    )
     channel_badges: htpy.Node = (
         htpy.fragment[
             [
@@ -94,7 +98,11 @@ def suggestion_page(
             _user_menu(),
         ],
         htpy.div(".pt-3.row")[
-            htpy.div(".col")[htpy.h1(".text-break")[suggestion.title]]
+            htpy.div(".col", hx_vals='{"view":"page"}')[
+                _suggestion_title_block(
+                    suggestion, editable=editable, page_heading=True
+                )
+            ]
         ],
         htpy.div(".pt-3.row")[
             htpy.div(".col")[
@@ -106,7 +114,7 @@ def suggestion_page(
                     ),
                     htpy.div("#suggestion-summary-card-body.card-body.collapse.show")[
                         summary,
-                        _suggestion_description_block(suggestion, editable=False),
+                        _suggestion_description_block(suggestion, editable=editable),
                         is_staff
                         and htpy.div(".d-flex.justify-content-start.mt-3")[
                             _suggestion_schedule_release_button()
@@ -181,9 +189,7 @@ def suggestion_detail_row(
     edit_result: tuple[str, str] | None = None,
     publish_blocked_reason: str | None = None,
 ) -> str:
-    is_owner = bool(suggestion.requester_discord_id) and (
-        suggestion.requester_discord_id == str(flask.g.discord_id or "")
-    )
+    is_owner = suggestion.is_owned_by(str(flask.g.discord_id or ""))
     owner_editable = (
         not editable
         and is_owner

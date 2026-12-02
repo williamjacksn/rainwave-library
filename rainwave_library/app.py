@@ -1997,9 +1997,7 @@ def _visible_suggestion_get(
         storage_cnx_.close()
     if suggestion is None:
         flask.abort(404)
-    is_owner = bool(flask.g.discord_id) and suggestion.requester_discord_id == str(
-        flask.g.discord_id
-    )
+    is_owner = suggestion.is_owned_by(str(flask.g.discord_id or ""))
     if (
         suggestion.status == "draft"
         and not is_owner
@@ -2850,31 +2848,42 @@ def suggestion_details(suggestion_id: str) -> str:
     )
 
 
+def _suggestion_for_text_edit(
+    con: sqlite3.Connection,
+    suggestion_id: str,
+    *,
+    actor_discord_id: str,
+    is_staff: bool,
+) -> rainwave_library.models.suggestions.SuggestionDetail:
+    suggestion = rainwave_library.models.suggestions.suggestion_get(con, suggestion_id)
+    if suggestion is None:
+        flask.abort(404)
+    if is_staff:
+        return suggestion
+    if not suggestion.is_owned_by(actor_discord_id):
+        flask.abort(404 if suggestion.status == "draft" else 403)
+    if suggestion.status not in suggestion.owner_editable_statuses:
+        flask.abort(
+            409, "Only draft, new, or claimed suggestions can be edited by their owner."
+        )
+    return suggestion
+
+
 @app.route("/suggestions/<suggestion_id>/description", methods=["GET", "POST"])
 @signed_in
 def suggestion_description(suggestion_id: str) -> str:
-    requester_discord_id = str(flask.g.discord_id or "")
+    actor_discord_id = str(flask.g.discord_id or "")
+    is_staff = flask.session.get("role") == "staff"
     storage_cnx_ = rainwave_library.models.storage.connection_get(
         app.config["STORAGE_CNX"]
     )
     try:
-        suggestion = rainwave_library.models.suggestions.suggestion_get(
-            storage_cnx_, suggestion_id
+        suggestion = _suggestion_for_text_edit(
+            storage_cnx_,
+            suggestion_id,
+            actor_discord_id=actor_discord_id,
+            is_staff=is_staff,
         )
-        if suggestion is None:
-            flask.abort(404)
-        if (
-            not requester_discord_id
-            or suggestion.requester_discord_id != requester_discord_id
-        ):
-            flask.abort(403)
-        if suggestion.status not in (
-            rainwave_library.models.suggestions.Suggestion.owner_editable_statuses
-        ):
-            flask.abort(
-                409,
-                "Only draft, new, or claimed suggestions can be edited by their owner.",
-            )
 
         if flask.request.method == "GET":
             if "close" in flask.request.args:
@@ -2888,9 +2897,10 @@ def suggestion_description(suggestion_id: str) -> str:
             updated = rainwave_library.models.suggestions.suggestion_description_update(
                 storage_cnx_,
                 suggestion_id,
-                requester_discord_id=requester_discord_id,
+                requester_discord_id=actor_discord_id,
                 description=description,
                 actor_name=flask.g.discord_display_name,
+                is_staff=is_staff,
             )
         except ValueError as error:
             return rainwave_library.components.suggestion_description_form(
@@ -2915,34 +2925,25 @@ def suggestion_description(suggestion_id: str) -> str:
 
 @app.route("/suggestions/<suggestion_id>/title", methods=["GET", "POST"])
 @signed_in
-def suggestion_title(suggestion_id: str) -> str:
-    requester_discord_id = str(flask.g.discord_id or "")
+def suggestion_title(suggestion_id: str) -> werkzeug.Response | str:
+    actor_discord_id = str(flask.g.discord_id or "")
+    is_staff = flask.session.get("role") == "staff"
+    page_heading = flask.request.values.get("view") == "page"
     storage_cnx_ = rainwave_library.models.storage.connection_get(
         app.config["STORAGE_CNX"]
     )
     try:
-        suggestion = rainwave_library.models.suggestions.suggestion_get(
-            storage_cnx_, suggestion_id
+        suggestion = _suggestion_for_text_edit(
+            storage_cnx_,
+            suggestion_id,
+            actor_discord_id=actor_discord_id,
+            is_staff=is_staff,
         )
-        if suggestion is None:
-            flask.abort(404)
-        if (
-            not requester_discord_id
-            or suggestion.requester_discord_id != requester_discord_id
-        ):
-            flask.abort(403)
-        if suggestion.status not in (
-            rainwave_library.models.suggestions.Suggestion.owner_editable_statuses
-        ):
-            flask.abort(
-                409,
-                "Only draft, new, or claimed suggestions can be edited by their owner.",
-            )
 
         if flask.request.method == "GET":
             if "close" in flask.request.args:
                 return rainwave_library.components.suggestion_title_block(
-                    suggestion, editable=True
+                    suggestion, editable=True, page_heading=page_heading
                 )
             return rainwave_library.components.suggestion_title_form(suggestion)
 
@@ -2951,9 +2952,10 @@ def suggestion_title(suggestion_id: str) -> str:
             updated = rainwave_library.models.suggestions.suggestion_title_update(
                 storage_cnx_,
                 suggestion_id,
-                requester_discord_id=requester_discord_id,
+                requester_discord_id=actor_discord_id,
                 title=title,
                 actor_name=flask.g.discord_display_name,
+                is_staff=is_staff,
             )
         except ValueError as error:
             return rainwave_library.components.suggestion_title_form(
@@ -2963,6 +2965,11 @@ def suggestion_title(suggestion_id: str) -> str:
             )
         if not updated:
             flask.abort(403)
+        if is_staff and page_heading and title.strip() != suggestion.title:
+            # The release form uses the title as its default folder path.
+            response = flask.make_response()
+            response.headers["HX-Refresh"] = "true"
+            return response
         suggestion = rainwave_library.models.suggestions.suggestion_get(
             storage_cnx_, suggestion_id
         )
@@ -2971,7 +2978,9 @@ def suggestion_title(suggestion_id: str) -> str:
 
     if suggestion is None:
         flask.abort(404)
-    return rainwave_library.components.suggestion_title_block(suggestion, editable=True)
+    return rainwave_library.components.suggestion_title_block(
+        suggestion, editable=True, page_heading=page_heading
+    )
 
 
 @app.route("/suggestions/<suggestion_id>/withdraw", methods=["POST"])

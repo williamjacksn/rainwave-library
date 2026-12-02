@@ -75,6 +75,9 @@ class Suggestion:
     claimed_by_avatar_url: str | None
     channel_ids: tuple[int, ...]
 
+    def is_owned_by(self, discord_id: str) -> bool:
+        return bool(discord_id) and self.requester_discord_id == discord_id
+
 
 @dataclass(frozen=True)
 class SuggestionLink:
@@ -1810,9 +1813,10 @@ def suggestion_description_update(
     requester_discord_id: str,
     description: str,
     actor_name: str | None = None,
+    is_staff: bool = False,
 ) -> bool:
-    requester_discord_id = requester_discord_id.strip()
-    if not requester_discord_id:
+    actor_discord_id = requester_discord_id.strip()
+    if not actor_discord_id and not is_staff:
         msg = "A Discord user ID is required to update suggestion details."
         raise ValueError(msg)
     description = description.strip()
@@ -1820,19 +1824,24 @@ def suggestion_description_update(
         msg = "Suggestion details are required."
         raise ValueError(msg)
 
+    params = {
+        "suggestion_id": suggestion_id,
+        "actor_discord_id": actor_discord_id or None,
+        "is_staff": int(is_staff),
+        "description": description,
+    }
     try:
         existing = con.execute(
             """
             select description, status
             from suggestions
             where suggestion_id = :suggestion_id
-                and requester_discord_id = :requester_discord_id
-                and status in ('draft', 'new', 'claimed')
+                and (:is_staff or (
+                    requester_discord_id = :actor_discord_id
+                    and status in ('draft', 'new', 'claimed')
+                ))
             """,
-            {
-                "suggestion_id": suggestion_id,
-                "requester_discord_id": requester_discord_id,
-            },
+            params,
         ).fetchone()
         if existing is None:
             con.rollback()
@@ -1849,14 +1858,12 @@ def suggestion_description_update(
                 description = :description,
                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
             where suggestion_id = :suggestion_id
-                and requester_discord_id = :requester_discord_id
-                and status in ('draft', 'new', 'claimed')
+                and (:is_staff or (
+                    requester_discord_id = :actor_discord_id
+                    and status in ('draft', 'new', 'claimed')
+                ))
             """,
-            {
-                "suggestion_id": suggestion_id,
-                "requester_discord_id": requester_discord_id,
-                "description": description,
-            },
+            params,
         )
         if cursor.rowcount != 1:
             con.rollback()
@@ -1867,7 +1874,7 @@ def suggestion_description_update(
                 suggestion_id,
                 activity_type="updated-description",
                 actor_name=actor_name,
-                actor_discord_id=requester_discord_id,
+                actor_discord_id=actor_discord_id or None,
                 old_value=old_description,
                 new_value=description,
             )
@@ -1887,9 +1894,10 @@ def suggestion_title_update(
     requester_discord_id: str,
     title: str,
     actor_name: str | None = None,
+    is_staff: bool = False,
 ) -> bool:
-    requester_discord_id = requester_discord_id.strip()
-    if not requester_discord_id:
+    actor_discord_id = requester_discord_id.strip()
+    if not actor_discord_id and not is_staff:
         msg = "A Discord user ID is required to update the suggestion title."
         raise ValueError(msg)
     title = title.strip()
@@ -1897,19 +1905,24 @@ def suggestion_title_update(
         msg = "Suggestion title is required."
         raise ValueError(msg)
 
+    params = {
+        "suggestion_id": suggestion_id,
+        "actor_discord_id": actor_discord_id or None,
+        "is_staff": int(is_staff),
+        "title": title,
+    }
     try:
         existing = con.execute(
             """
             select title, status
             from suggestions
             where suggestion_id = :suggestion_id
-                and requester_discord_id = :requester_discord_id
-                and status in ('draft', 'new', 'claimed')
+                and (:is_staff or (
+                    requester_discord_id = :actor_discord_id
+                    and status in ('draft', 'new', 'claimed')
+                ))
             """,
-            {
-                "suggestion_id": suggestion_id,
-                "requester_discord_id": requester_discord_id,
-            },
+            params,
         ).fetchone()
         if existing is None:
             con.rollback()
@@ -1926,14 +1939,12 @@ def suggestion_title_update(
                 title = :title,
                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
             where suggestion_id = :suggestion_id
-                and requester_discord_id = :requester_discord_id
-                and status in ('draft', 'new', 'claimed')
+                and (:is_staff or (
+                    requester_discord_id = :actor_discord_id
+                    and status in ('draft', 'new', 'claimed')
+                ))
             """,
-            {
-                "suggestion_id": suggestion_id,
-                "requester_discord_id": requester_discord_id,
-                "title": title,
-            },
+            params,
         )
         if cursor.rowcount != 1:
             con.rollback()
@@ -1944,7 +1955,7 @@ def suggestion_title_update(
                 suggestion_id,
                 activity_type="updated-title",
                 actor_name=actor_name,
-                actor_discord_id=requester_discord_id,
+                actor_discord_id=actor_discord_id or None,
                 old_value=old_title,
                 new_value=title,
             )

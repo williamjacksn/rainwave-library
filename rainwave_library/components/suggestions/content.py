@@ -170,12 +170,15 @@ def _suggestion_title_block(
     suggestion: SuggestionDetail,
     *,
     editable: bool,
+    page_heading: bool = False,
 ) -> htpy.Element:
     return htpy.div(
         ".align-items-center.d-flex.flex-grow-1.gap-2",
         id=f"suggestion-title-{suggestion.id}",
     )[
-        htpy.h5(".mb-0.text-break")[
+        htpy.h1(".mb-0.text-break")[suggestion.title]
+        if page_heading
+        else htpy.h5(".mb-0.text-break")[
             htpy.a(href=flask.url_for("suggestion_page", suggestion_id=suggestion.id))[
                 suggestion.title
             ]
@@ -197,8 +200,13 @@ def suggestion_title_block(
     suggestion: SuggestionDetail,
     *,
     editable: bool,
+    page_heading: bool = False,
 ) -> str:
-    return str(_suggestion_title_block(suggestion, editable=editable))
+    return str(
+        _suggestion_title_block(
+            suggestion, editable=editable, page_heading=page_heading
+        )
+    )
 
 
 def _suggestion_title_form(
