@@ -21,13 +21,10 @@ from .content import (
     _suggestion_title_block,
 )
 from .files import _suggestion_files_card
-from .release import (
-    _suggestion_schedule_release_button,
-    _suggestion_schedule_release_modal,
-)
+from .release import _suggestion_schedule_release_modal
 from .summary import (
     _suggestion_edit_form,
-    _suggestion_preview_actions,
+    _suggestion_quick_actions,
     _suggestion_status_badge,
     _suggestion_user_identity,
     _suggestion_value,
@@ -42,6 +39,7 @@ def suggestion_page(
     suggestion: SuggestionDetail,
     staged_files: tuple[tuple[str, int], ...] = (),
     *,
+    publish_blocked_reason: str | None = None,
     folder_path: str | None = None,
     music_tags: dict[str, Mp3TagValues] | None = None,
     music_reviews: dict[str, SuggestionFileReview] | None = None,
@@ -113,12 +111,13 @@ def suggestion_page(
                         htpy.h5(".mb-0")["Suggestion details"],
                     ),
                     htpy.div("#suggestion-summary-card-body.card-body.collapse.show")[
+                        _suggestion_quick_actions(
+                            suggestion,
+                            publish_blocked_reason=publish_blocked_reason,
+                            detail_page=True,
+                        ),
                         summary,
                         _suggestion_description_block(suggestion, editable=editable),
-                        is_staff
-                        and htpy.div(".d-flex.justify-content-start.mt-3")[
-                            _suggestion_schedule_release_button()
-                        ],
                     ],
                 ]
             ]
@@ -195,9 +194,6 @@ def suggestion_detail_row(
         and is_owner
         and suggestion.status in Suggestion.owner_editable_statuses
     )
-    owner_publishable = not editable and is_owner and suggestion.status == "draft"
-    owner_draftable = not editable and is_owner and suggestion.status == "new"
-    owner_deletable = not editable and is_owner and suggestion.status == "draft"
     channel_badges: htpy.Node = (
         htpy.fragment[
             [channel_badge(channel_id) for channel_id in suggestion.channel_ids]
@@ -229,12 +225,8 @@ def suggestion_detail_row(
                     editable and _suggestion_edit_form(suggestion, edit_result),
                     not editable
                     and htpy.fragment[
-                        _suggestion_preview_actions(
-                            suggestion,
-                            owner_publish_blocked_reason=publish_blocked_reason,
-                            owner_publishable=owner_publishable,
-                            owner_draftable=owner_draftable,
-                            owner_deletable=owner_deletable,
+                        _suggestion_quick_actions(
+                            suggestion, publish_blocked_reason=publish_blocked_reason
                         ),
                         htpy.div(".g-3.row")[
                             _suggestion_detail_item(

@@ -12,6 +12,8 @@ from rainwave_library.models.suggestions import (
 
 from ..common import _duration_hms
 
+_TARGET_FOLDER_HINT = "Choose a date or select Add now to preview the target folder."
+
 
 def _suggestion_release_default_channel_folder(
     suggestion: SuggestionDetail,
@@ -72,7 +74,7 @@ def _suggestion_schedule_release_duration(
                 _duration_hms(selected_date_duration),
             ],
             htpy.div[
-                htpy.strong["Total after this release: "],
+                htpy.strong["Total for this date: "],
                 _duration_hms(selected_date_duration + staged_duration_seconds),
             ],
         ],
@@ -100,10 +102,7 @@ def _suggestion_schedule_release_target(
     suggestion_id: str,
     *,
     target_path: str | None = None,
-    message: str = (
-        "Choose a release date or select release immediately to preview the target "
-        "folder."
-    ),
+    message: str = _TARGET_FOLDER_HINT,
     error: bool = False,
     initial_load: bool = False,
 ) -> htpy.Element:
@@ -136,10 +135,7 @@ def suggestion_schedule_release_target(
     suggestion_id: str,
     *,
     target_path: str | None = None,
-    message: str = (
-        "Choose a release date or select release immediately to preview the target "
-        "folder."
-    ),
+    message: str = _TARGET_FOLDER_HINT,
     error: bool = False,
 ) -> str:
     return str(
@@ -179,6 +175,23 @@ def _suggestion_schedule_release_form(
     minimum_release_date = (
         dt.datetime.now(tz=dt.UTC).astimezone().date() + dt.timedelta(days=1)
     ).isoformat()
+    timing_options = (
+        (
+            "suggestion-release-immediately",
+            True,
+            "Add now",
+            (
+                "Move the files into the selected channel folder. "
+                "Files with matching names will be replaced."
+            ),
+        ),
+        (
+            "suggestion-release-later",
+            False,
+            "Schedule for later",
+            "Move the files to the upcoming music folder for the selected date.",
+        ),
+    )
     return htpy.form(
         "#suggestion-schedule-release-form.modal-content",
         action=url,
@@ -189,9 +202,7 @@ def _suggestion_schedule_release_form(
         method="post",
     )[
         htpy.div(".modal-header")[
-            htpy.h5("#suggestion-schedule-release-title.modal-title")[
-                "Release suggestion"
-            ],
+            htpy.h5("#suggestion-schedule-release-title.modal-title")["Add to library"],
             htpy.button(
                 ".btn-close",
                 aria_label="Close",
@@ -202,12 +213,9 @@ def _suggestion_schedule_release_form(
         htpy.div(".modal-body")[
             error and htpy.div(".alert.alert-danger", role="alert")[error],
             htpy.p[
-                "Files staged for ",
+                "Add the staged files for ",
                 htpy.strong[suggestion.title],
-                (
-                    " can be moved into the upcoming music folder for a future date "
-                    "or moved directly into the library immediately."
-                ),
+                " to the Rainwave library.",
             ],
             _suggestion_schedule_release_duration(
                 staged_duration_seconds,
@@ -216,43 +224,48 @@ def _suggestion_schedule_release_form(
                 upcoming_duration_seconds=upcoming_duration_seconds,
             ),
             htpy.div(".g-3.row")[
-                htpy.div(".col-12")[
-                    htpy.div(".form-check")[
-                        htpy.input(
-                            "#suggestion-release-immediately.form-check-input",
-                            checked=release_immediately,
-                            hx_get=duration_url,
-                            hx_include="closest form",
-                            hx_swap="outerHTML",
-                            hx_target="#suggestion-release-duration",
-                            hx_trigger="change",
-                            name="release-immediately",
-                            onchange=(
-                                "document.getElementById('suggestion-release-date')"
-                                ".required = !this.checked"
+                htpy.fieldset(
+                    ".col-12",
+                    hx_get=duration_url,
+                    hx_include="closest form",
+                    hx_swap="outerHTML",
+                    hx_target="#suggestion-release-duration",
+                    hx_trigger="change",
+                    onchange=(
+                        "const now = event.target.value === '1';"
+                        "const date = this.form.elements['release-date'];"
+                        "date.disabled = now;"
+                        "date.required = !now;"
+                        "document.getElementById('suggestion-library-submit-label')"
+                        ".textContent = event.target.labels[0].textContent;"
+                    ),
+                )[
+                    htpy.legend(".form-label.fs-6")["When to add the files"],
+                    [
+                        htpy.div(".form-check.mb-2")[
+                            htpy.input(
+                                ".form-check-input",
+                                id=control_id,
+                                aria_describedby=f"{control_id}-help",
+                                checked=release_immediately == immediate,
+                                name="release-immediately",
+                                type="radio",
+                                value="1" if immediate else "0",
                             ),
-                            type="checkbox",
-                            value="1",
-                        ),
-                        htpy.label(
-                            ".form-check-label",
-                            for_="suggestion-release-immediately",
-                        )["Release immediately"],
-                    ],
-                    htpy.div(".form-text")[
-                        "Moves the staged files directly into the selected channel "
-                        "folder under the library root. If the destination already "
-                        "exists, files are merged into it and matching files are "
-                        "replaced."
+                            htpy.label(".form-check-label", for_=control_id)[label],
+                            htpy.div(".form-text", id=f"{control_id}-help")[help_text],
+                        ]
+                        for control_id, immediate, label, help_text in timing_options
                     ],
                 ],
                 htpy.div(".col-12.col-md-6")[
                     htpy.label(
                         ".form-label",
                         for_="suggestion-release-date",
-                    )["Release date"],
+                    )["Scheduled date"],
                     htpy.input(
                         "#suggestion-release-date.form-control",
+                        disabled=release_immediately,
                         hx_get=duration_url,
                         hx_include="closest form",
                         hx_swap="outerHTML",
@@ -264,9 +277,7 @@ def _suggestion_schedule_release_form(
                         type="date",
                         value=release_date,
                     ),
-                    htpy.div(".form-text")[
-                        "Required for scheduled releases and must be in the future."
-                    ],
+                    htpy.div(".form-text")["Choose a future date."],
                 ],
                 htpy.div(".col-12.col-md-6")[
                     htpy.label(
@@ -325,7 +336,11 @@ def _suggestion_schedule_release_form(
                 type="button",
             )["Cancel"],
             htpy.button(".btn.btn-primary", type="submit")[
-                htpy.i(".bi-check-circle"), " Release suggestion"
+                htpy.i(".bi-check-circle"),
+                " ",
+                htpy.span("#suggestion-library-submit-label")[
+                    "Add now" if release_immediately else "Schedule for later"
+                ],
             ],
         ],
     ]
@@ -375,10 +390,16 @@ def _suggestion_schedule_release_modal(
     ]
 
 
-def _suggestion_schedule_release_button() -> htpy.Element:
+def _suggestion_add_to_library_button(suggestion_id: str) -> htpy.Element:
     return htpy.button(
         ".btn.btn-primary",
         data_bs_target="#suggestion-schedule-release-modal",
         data_bs_toggle="modal",
+        hx_get=flask.url_for(
+            "suggestion_schedule_release_duration", suggestion_id=suggestion_id
+        ),
+        hx_include="#suggestion-schedule-release-form",
+        hx_swap="outerHTML",
+        hx_target="#suggestion-release-duration",
         type="button",
-    )[htpy.i(".bi-calendar-plus"), " Release suggestion"]
+    )[htpy.i(".bi-music-note-list"), " Add to library"]

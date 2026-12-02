@@ -25,6 +25,7 @@ from .file_controls import (
     _suggestion_tag_group_cell,
     _suggestion_tag_values,
 )
+from .release import _suggestion_add_to_library_button
 
 
 def _suggestion_file_category(path: str) -> str:
@@ -510,9 +511,9 @@ def _suggestion_files_card(
                     ],
                 ],
             ],
-            has_music
-            and htpy.div(".mt-3")[
-                _suggestion_normalize_filenames_button(suggestion_id)
+            htpy.div(".d-flex.flex-wrap.gap-2.mt-3")[
+                has_music and _suggestion_normalize_filenames_button(suggestion_id),
+                _suggestion_add_to_library_button(suggestion_id),
             ],
             [
                 _suggestion_file_section(

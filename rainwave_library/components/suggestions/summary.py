@@ -73,17 +73,17 @@ def _suggestion_staff_action_state(
     return is_staff, claimable, assignable, releasable, resolvable, completable
 
 
-def _suggestion_preview_actions(
+def _suggestion_quick_actions(
     suggestion: Suggestion,
     *,
-    owner_publish_blocked_reason: str | None = None,
-    owner_publishable: bool = False,
-    owner_draftable: bool = False,
-    owner_deletable: bool = False,
+    publish_blocked_reason: str | None = None,
+    detail_page: bool = False,
 ) -> htpy.Node:
     is_staff, claimable, assignable, releasable, resolvable, completable = (
         _suggestion_staff_action_state(suggestion)
     )
+    is_owner = suggestion.is_owned_by(str(flask.g.discord_id or ""))
+    own_draft = is_owner and suggestion.status == "draft"
     publish_confirmation = f'Are you sure you want to publish "{suggestion.title}"?'
     assign_label = (
         "Reassign"
@@ -91,16 +91,9 @@ def _suggestion_preview_actions(
         and (suggestion.claimed_by_name or suggestion.claimed_by_discord_id)
         else "Assign"
     )
-    if (
-        not is_staff
-        and not owner_publishable
-        and not owner_draftable
-        and not owner_deletable
-    ):
-        return None
-
-    return htpy.div(".d-flex.flex-wrap.gap-2.mb-3")[
+    actions = [
         is_staff
+        and not detail_page
         and htpy.button(
             ".btn.btn-secondary.btn-sm",
             hx_get=flask.url_for(
@@ -108,7 +101,6 @@ def _suggestion_preview_actions(
                 suggestion_id=suggestion.id,
             ),
             hx_swap="outerHTML",
-            hx_target="closest tr",
             type="button",
         )[htpy.i(".bi-pencil"), " Edit"],
         claimable
@@ -121,7 +113,6 @@ def _suggestion_preview_actions(
                 suggestion_id=suggestion.id,
             ),
             hx_swap="outerHTML",
-            hx_target="closest tr",
             type="button",
         )[htpy.i(".bi-person-check"), " Claim"],
         assignable
@@ -149,9 +140,8 @@ def _suggestion_preview_actions(
                 suggestion_id=suggestion.id,
             ),
             hx_swap="outerHTML",
-            hx_target="closest tr",
             type="button",
-        )[htpy.i(".bi-person-dash"), " Release"],
+        )[htpy.i(".bi-person-dash"), " Release claim" if detail_page else " Release"],
         resolvable
         and htpy.button(
             ".btn.btn-success.btn-sm",
@@ -190,17 +180,16 @@ def _suggestion_preview_actions(
                 suggestion_id=suggestion.id,
             ),
             hx_swap="outerHTML",
-            hx_target="closest tr",
             type="button",
         )[htpy.i(".bi-check2-all"), " Complete"],
-        owner_publishable
+        own_draft
         and (
             htpy.span(
                 ".d-inline-block",
-                aria_label=owner_publish_blocked_reason,
+                aria_label=publish_blocked_reason,
                 data_bs_toggle="tooltip",
                 tabindex="0",
-                title=owner_publish_blocked_reason,
+                title=publish_blocked_reason,
             )[
                 htpy.button(
                     ".btn.btn-success.btn-sm.pe-none",
@@ -208,7 +197,7 @@ def _suggestion_preview_actions(
                     type="button",
                 )[htpy.i(".bi-send"), " Publish"]
             ]
-            if owner_publish_blocked_reason
+            if publish_blocked_reason
             else htpy.button(
                 ".btn.btn-success.btn-sm",
                 hx_confirm=publish_confirmation,
@@ -218,11 +207,11 @@ def _suggestion_preview_actions(
                     suggestion_id=suggestion.id,
                 ),
                 hx_swap="outerHTML",
-                hx_target="closest tr",
                 type="button",
             )[htpy.i(".bi-send"), " Publish"]
         ),
-        owner_draftable
+        is_owner
+        and suggestion.status == "new"
         and htpy.button(
             ".btn.btn-secondary.btn-sm",
             hx_confirm=(
@@ -234,10 +223,9 @@ def _suggestion_preview_actions(
                 suggestion_id=suggestion.id,
             ),
             hx_swap="outerHTML",
-            hx_target="closest tr",
             type="button",
         )[htpy.i(".bi-file-earmark"), " Unpublish"],
-        owner_deletable
+        own_draft
         and htpy.button(
             ".btn.btn-danger.btn-sm",
             hx_confirm=(
@@ -245,15 +233,22 @@ def _suggestion_preview_actions(
                 "This cannot be undone."
             ),
             hx_delete=flask.url_for(
-                "suggestion_delete",
-                suggestion_id=suggestion.id,
+                "suggestion_delete", suggestion_id=suggestion.id, draft_only=1
             ),
             hx_disabled_elt="this",
             hx_swap="delete",
-            hx_target="closest tr",
             type="button",
         )[htpy.i(".bi-trash"), " Delete"],
     ]
+    if not any(actions):
+        return None
+    return htpy.div(
+        ".d-flex.flex-wrap.gap-2.mb-3",
+        aria_label="Suggestion actions",
+        role="group",
+        hx_target="this" if detail_page else "closest tr",
+        hx_vals='{"view":"page"}' if detail_page else None,
+    )[actions]
 
 
 def _suggestion_row(suggestion: Suggestion) -> htpy.Element:
@@ -415,7 +410,12 @@ def _suggestion_assign_form(
     assignee_discord_id: str = "",
     error: str | None = None,
 ) -> htpy.Element:
-    url = flask.url_for("suggestion_assign", suggestion_id=suggestion.id)
+    detail_page = flask.request.values.get("view") == "page"
+    url = flask.url_for(
+        "suggestion_assign",
+        suggestion_id=suggestion.id,
+        view="page" if detail_page else None,
+    )
     is_reassignment = suggestion.status == "claimed" and bool(
         suggestion.claimed_by_name or suggestion.claimed_by_discord_id
     )
@@ -433,7 +433,7 @@ def _suggestion_assign_form(
         hx_disabled_elt="button",
         hx_post=url,
         hx_swap="outerHTML",
-        hx_target=f"#suggestion-row-{suggestion.id}",
+        hx_target="this" if detail_page else f"#suggestion-row-{suggestion.id}",
         method="post",
         **{"hx-on:htmx:after-request": after_request},
     )[
@@ -554,9 +554,11 @@ def _suggestion_resolution_form(
     accepting = resolution == "accept"
     resolved_status = "accepted" if accepting else "declined"
     action_label = "Accept suggestion" if accepting else "Decline suggestion"
+    detail_page = flask.request.values.get("view") == "page"
     url = flask.url_for(
         "suggestion_accept" if accepting else "suggestion_decline",
         suggestion_id=suggestion.id,
+        view="page" if detail_page else None,
     )
     claim_details: htpy.Node
     if suggestion.claimed_by_name or suggestion.claimed_by_discord_id:
@@ -585,7 +587,7 @@ def _suggestion_resolution_form(
         hx_disabled_elt="button",
         hx_post=url,
         hx_swap="outerHTML",
-        hx_target=f"#suggestion-row-{suggestion.id}",
+        hx_target="this" if detail_page else f"#suggestion-row-{suggestion.id}",
         method="post",
         **{"hx-on:htmx:after-request": after_request},
     )[

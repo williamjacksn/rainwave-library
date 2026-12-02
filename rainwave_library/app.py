@@ -12,6 +12,7 @@ import textwrap
 import time
 import typing
 import urllib.parse
+from contextlib import closing
 
 import flask
 import httpx
@@ -1984,17 +1985,10 @@ def _suggestion_file_reviews_get(
 
 
 def _visible_suggestion_get(
+    con: sqlite3.Connection,
     suggestion_id: str,
 ) -> rainwave_library.models.suggestions.SuggestionDetail:
-    storage_cnx_ = rainwave_library.models.storage.connection_get(
-        app.config["STORAGE_CNX"]
-    )
-    try:
-        suggestion = rainwave_library.models.suggestions.suggestion_get(
-            storage_cnx_, suggestion_id
-        )
-    finally:
-        storage_cnx_.close()
+    suggestion = rainwave_library.models.suggestions.suggestion_get(con, suggestion_id)
     if suggestion is None:
         flask.abort(404)
     is_owner = suggestion.is_owned_by(str(flask.g.discord_id or ""))
@@ -2010,9 +2004,15 @@ def _visible_suggestion_get(
 @app.route("/suggestions/<suggestion_id>", methods=["GET"])
 @signed_in
 def suggestion_page(suggestion_id: str) -> str:
-    suggestion = _visible_suggestion_get(suggestion_id)
+    with closing(
+        rainwave_library.models.storage.connection_get(app.config["STORAGE_CNX"])
+    ) as con:
+        suggestion = _visible_suggestion_get(con, suggestion_id)
+        publish_blocked_reason = _suggestion_publish_limit_reason(con, suggestion)
     if flask.session.get("role") != "staff":
-        return rainwave_library.components.suggestion_page(suggestion)
+        return rainwave_library.components.suggestion_page(
+            suggestion, publish_blocked_reason=publish_blocked_reason
+        )
     staged_files, folder_path, music_tags = _suggestion_staged_files_get(suggestion_id)
     music_reviews = _suggestion_file_reviews_get(suggestion_id)
     staged_mp3_duration_seconds = (
@@ -2965,8 +2965,8 @@ def suggestion_title(suggestion_id: str) -> werkzeug.Response | str:
             )
         if not updated:
             flask.abort(403)
-        if is_staff and page_heading and title.strip() != suggestion.title:
-            # The release form uses the title as its default folder path.
+        if page_heading and title.strip() != suggestion.title:
+            # Action confirmations and the staff release form also use the title.
             response = flask.make_response()
             response.headers["HX-Refresh"] = "true"
             return response
@@ -3023,9 +3023,31 @@ def suggestion_withdraw(suggestion_id: str) -> str:
     return rainwave_library.components.suggestion_row(suggestion)
 
 
+def _suggestion_action_response(
+    suggestion: rainwave_library.models.suggestions.SuggestionDetail | None,
+    *,
+    redirect_without_htmx: bool = False,
+) -> werkzeug.Response | str:
+    is_htmx = flask.request.headers.get("HX-Request") == "true"
+    if flask.request.values.get("view") == "page":
+        url = (
+            flask.url_for("suggestion_page", suggestion_id=suggestion.id)
+            if suggestion is not None
+            else flask.url_for("suggestions")
+        )
+        if is_htmx:
+            response = flask.make_response()
+            response.headers["HX-Redirect"] = url
+            return response
+        return flask.redirect(url)
+    if redirect_without_htmx and not is_htmx:
+        return flask.redirect(flask.url_for("suggestions"))
+    return rainwave_library.components.suggestion_row(suggestion) if suggestion else ""
+
+
 @app.route("/suggestions/<suggestion_id>/draft", methods=["POST"])
 @signed_in
-def suggestion_unpublish(suggestion_id: str) -> str:
+def suggestion_unpublish(suggestion_id: str) -> werkzeug.Response | str:
     requester_discord_id = str(flask.g.discord_id or "")
     storage_cnx_ = rainwave_library.models.storage.connection_get(
         app.config["STORAGE_CNX"]
@@ -3060,12 +3082,12 @@ def suggestion_unpublish(suggestion_id: str) -> str:
         flask.abort(404)
     if not unpublished:
         flask.abort(409, "This suggestion is no longer available to save as a draft.")
-    return rainwave_library.components.suggestion_row(suggestion)
+    return _suggestion_action_response(suggestion)
 
 
 @app.route("/suggestions/<suggestion_id>/publish", methods=["POST"])
 @signed_in
-def suggestion_publish(suggestion_id: str) -> str:
+def suggestion_publish(suggestion_id: str) -> werkzeug.Response | str:
     requester_discord_id = str(flask.g.discord_id or "")
     storage_cnx_ = rainwave_library.models.storage.connection_get(
         app.config["STORAGE_CNX"]
@@ -3117,14 +3139,18 @@ def suggestion_publish(suggestion_id: str) -> str:
         requester_name=suggestion.requester_name,
         requester_discord_id=suggestion.requester_discord_id,
     )
-    return rainwave_library.components.suggestion_row(suggestion)
+    return _suggestion_action_response(suggestion)
 
 
 @app.route("/suggestions/<suggestion_id>/activity", methods=["GET"])
 @signed_in
 def suggestion_activity(suggestion_id: str) -> str:
+    with closing(
+        rainwave_library.models.storage.connection_get(app.config["STORAGE_CNX"])
+    ) as con:
+        suggestion = _visible_suggestion_get(con, suggestion_id)
     return rainwave_library.components.suggestion_activity_block(
-        _visible_suggestion_get(suggestion_id),
+        suggestion,
         comments_only=flask.request.args.get("comments_only") == "1",
     )
 
@@ -3298,7 +3324,7 @@ def suggestion_link_delete(suggestion_id: str, link_id: str) -> str:
 
 @app.route("/suggestions/<suggestion_id>/claim", methods=["POST"])
 @secure
-def suggestion_claim(suggestion_id: str) -> str:
+def suggestion_claim(suggestion_id: str) -> werkzeug.Response | str:
     storage_cnx_ = rainwave_library.models.storage.connection_get(
         app.config["STORAGE_CNX"]
     )
@@ -3321,7 +3347,7 @@ def suggestion_claim(suggestion_id: str) -> str:
         flask.abort(404)
     if not claimed:
         flask.abort(409, "This suggestion is no longer available to claim.")
-    return rainwave_library.components.suggestion_row(suggestion)
+    return _suggestion_action_response(suggestion)
 
 
 @app.route("/suggestions/<suggestion_id>/assign", methods=["GET", "POST"])
@@ -3398,12 +3424,12 @@ def suggestion_assign(suggestion_id: str) -> werkzeug.Response | str:
 
     if suggestion is None:
         flask.abort(404)
-    return rainwave_library.components.suggestion_row(suggestion)
+    return _suggestion_action_response(suggestion)
 
 
 @app.route("/suggestions/<suggestion_id>/release", methods=["POST"])
 @signed_in
-def suggestion_release(suggestion_id: str) -> str:
+def suggestion_release(suggestion_id: str) -> werkzeug.Response | str:
     storage_cnx_ = rainwave_library.models.storage.connection_get(
         app.config["STORAGE_CNX"]
     )
@@ -3426,7 +3452,7 @@ def suggestion_release(suggestion_id: str) -> str:
         flask.abort(404)
     if not released:
         flask.abort(409, "Only the claimant can release this suggestion claim.")
-    return rainwave_library.components.suggestion_row(suggestion)
+    return _suggestion_action_response(suggestion)
 
 
 @app.route("/suggestions/<suggestion_id>/decline", methods=["GET", "POST"])
@@ -3476,9 +3502,7 @@ def suggestion_decline(suggestion_id: str) -> werkzeug.Response | str:
                 str(flask.g.discord_id) if flask.g.discord_id else None
             ),
         )
-    if flask.request.headers.get("HX-Request") == "true":
-        return rainwave_library.components.suggestion_row(suggestion)
-    return flask.redirect(flask.url_for("suggestions"))
+    return _suggestion_action_response(suggestion, redirect_without_htmx=True)
 
 
 @app.route("/suggestions/<suggestion_id>/accept", methods=["GET", "POST"])
@@ -3528,14 +3552,12 @@ def suggestion_accept(suggestion_id: str) -> werkzeug.Response | str:
                 str(flask.g.discord_id) if flask.g.discord_id else None
             ),
         )
-    if flask.request.headers.get("HX-Request") == "true":
-        return rainwave_library.components.suggestion_row(suggestion)
-    return flask.redirect(flask.url_for("suggestions"))
+    return _suggestion_action_response(suggestion, redirect_without_htmx=True)
 
 
 @app.route("/suggestions/<suggestion_id>/complete", methods=["POST"])
 @secure
-def suggestion_complete(suggestion_id: str) -> str:
+def suggestion_complete(suggestion_id: str) -> werkzeug.Response | str:
     storage_cnx = rainwave_library.models.storage.connection_get(
         app.config["STORAGE_CNX"]
     )
@@ -3556,7 +3578,7 @@ def suggestion_complete(suggestion_id: str) -> str:
         flask.abort(404)
     if not completed:
         flask.abort(409, "Only accepted suggestions can be marked as completed.")
-    return rainwave_library.components.suggestion_row(suggestion)
+    return _suggestion_action_response(suggestion)
 
 
 @app.route("/suggestions/<suggestion_id>", methods=["POST"])
@@ -3646,9 +3668,12 @@ def suggestion_update(suggestion_id: str) -> str:
 
 @app.route("/suggestions/<suggestion_id>", methods=["DELETE"])
 @signed_in
-def suggestion_delete(suggestion_id: str) -> str:
+def suggestion_delete(suggestion_id: str) -> werkzeug.Response | str:
     requester_discord_id = str(flask.g.discord_id or "")
-    is_staff = flask.session.get("role") == "staff"
+    staff_delete = (
+        flask.session.get("role") == "staff"
+        and flask.request.args.get("draft_only") != "1"
+    )
     storage_cnx = rainwave_library.models.storage.connection_get(
         app.config["STORAGE_CNX"]
     )
@@ -3658,7 +3683,7 @@ def suggestion_delete(suggestion_id: str) -> str:
         )
         if suggestion is None:
             flask.abort(404)
-        if not is_staff:
+        if not staff_delete:
             if (
                 not requester_discord_id
                 or suggestion.requester_discord_id != requester_discord_id
@@ -3672,16 +3697,16 @@ def suggestion_delete(suggestion_id: str) -> str:
         deleted = rainwave_library.models.suggestions.suggestion_delete(
             storage_cnx,
             suggestion_id,
-            requester_discord_id=None if is_staff else requester_discord_id,
+            requester_discord_id=None if staff_delete else requester_discord_id,
         )
     finally:
         storage_cnx.close()
 
     if not deleted:
-        if is_staff:
+        if staff_delete:
             flask.abort(404)
         flask.abort(409, "This suggestion is no longer available to delete.")
-    return ""
+    return _suggestion_action_response(None)
 
 
 @app.route("/suggestions/<suggestion_id>/row", methods=["GET"])

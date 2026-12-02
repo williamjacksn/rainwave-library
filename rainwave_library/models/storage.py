@@ -227,7 +227,7 @@ def upcoming_music_date_mp3_duration_get(
     try:
         parsed_release_date = dt.date.fromisoformat(release_date)
     except ValueError:
-        msg = "Choose a valid release date."
+        msg = "Choose a valid scheduled date."
         raise ValueError(msg) from None
 
     root = _upcoming_music_root_get(library_root)
@@ -472,10 +472,10 @@ def suggestion_release_target_get(
         try:
             parsed_release_date = dt.date.fromisoformat(release_date)
         except ValueError:
-            msg = "Choose a valid release date."
+            msg = "Choose a valid scheduled date."
             raise ValueError(msg) from None
         if parsed_release_date <= dt.datetime.now(tz=dt.UTC).astimezone().date():
-            msg = "The release date must be in the future."
+            msg = "The scheduled date must be in the future."
             raise ValueError(msg)
     try:
         root_folder = ChannelRootFolder(channel_folder)
@@ -496,7 +496,7 @@ def suggestion_release_target_get(
         )
     destination = destination_parent.joinpath(*release_folder_path.parts).resolve()
     if not destination.is_relative_to(destination_root):
-        msg = "Invalid release destination."
+        msg = "Invalid target folder."
         raise ValueError(msg)
     return destination
 
@@ -608,7 +608,7 @@ def suggestion_release_schedule(
 
     source = suggestion_staging_folder_get(library_root, suggestion_id)
     if not suggestion_staging_files_get(library_root, suggestion_id):
-        msg = "Upload at least one file before releasing the suggestion."
+        msg = "Upload at least one file to add to the library."
         raise ValueError(msg)
 
     created_directories = []
@@ -622,7 +622,7 @@ def suggestion_release_schedule(
     ):
         if directory.exists():
             if not directory.is_dir():
-                msg = "The release destination is not a folder."
+                msg = "The target path must be a folder."
                 raise ValueError(msg)
             continue
         directory.mkdir()
