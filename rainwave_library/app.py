@@ -117,10 +117,11 @@ def _suggestion_discord_message_send(
             )
             return
 
+        detail_url = external_url_for("suggestion_page", suggestion_id=suggestion_id)
         rainwave_library.models.discord.send_message(
             bot_token,
             discord_channel_id,
-            content,
+            f"{content}\n-# [View suggestion details]({detail_url})",
             mentioned_user_ids=mentioned_user_ids,
         )
     except Exception:
@@ -148,7 +149,6 @@ def _suggestion_created_announce(
         if requester_discord_id
         else requester_name or "Unknown"
     )
-    suggestions_url = external_url_for("suggestions")
     content = "\n".join(
         (
             "**New music suggestion**",
@@ -156,7 +156,6 @@ def _suggestion_created_announce(
             f"**Channel:** {channel_name}",
             f"**Type:** {kind_name}",
             f"**Suggested by:** {suggested_by}",
-            f"-# [See all suggestions]({suggestions_url})",
         )
     )
     _suggestion_discord_message_send(
@@ -3583,33 +3582,29 @@ def suggestion_complete(suggestion_id: str) -> werkzeug.Response | str:
 
 @app.route("/suggestions/<suggestion_id>", methods=["POST"])
 @secure
-def suggestion_update(suggestion_id: str) -> str:
+def suggestion_update(suggestion_id: str) -> werkzeug.Response | str:
     def optional_value(name: str) -> str | None:
         value = flask.request.form.get(name, "").strip()
         return value or None
 
-    result: tuple[str, str]
-    accepted = False
-    declined = False
-    try:
-        channel_ids = [
-            int(channel_id)
-            for channel_id in flask.request.form.getlist("channels")
-            if channel_id.isdigit()
-        ]
-        primary_channel = flask.request.form.get("primary-channel", "")
-        primary_channel_id = int(primary_channel) if primary_channel.isdigit() else None
-        storage_cnx = rainwave_library.models.storage.connection_get(
-            app.config["STORAGE_CNX"]
+    detail_page = flask.request.values.get("view") == "page"
+    with closing(
+        rainwave_library.models.storage.connection_get(app.config["STORAGE_CNX"])
+    ) as con:
+        previous_suggestion = rainwave_library.models.suggestions.suggestion_get(
+            con, suggestion_id
         )
+        if previous_suggestion is None:
+            flask.abort(404)
         try:
-            previous_suggestion = rainwave_library.models.suggestions.suggestion_get(
-                storage_cnx, suggestion_id
-            )
-            if previous_suggestion is None:
-                flask.abort(404)
+            channel_ids = [
+                int(channel_id)
+                for channel_id in flask.request.form.getlist("channels")
+                if channel_id.isdigit()
+            ]
+            primary_channel = flask.request.form.get("primary-channel", "")
             updated = rainwave_library.models.suggestions.suggestion_update(
-                storage_cnx,
+                con,
                 suggestion_id,
                 title=flask.request.form.get("title", ""),
                 kind=flask.request.form.get("kind", ""),
@@ -3619,50 +3614,44 @@ def suggestion_update(suggestion_id: str) -> str:
                 requester_discord_id=optional_value("requester-discord-id"),
                 requested_at=optional_value("requested-at"),
                 channel_ids=channel_ids,
-                primary_channel_id=primary_channel_id,
+                primary_channel_id=(
+                    int(primary_channel) if primary_channel.isdigit() else None
+                ),
                 actor_name=flask.g.discord_display_name,
                 actor_discord_id=(
                     str(flask.g.discord_id) if flask.g.discord_id else None
                 ),
             )
-            if not updated:
-                flask.abort(404)
-            suggestion = rainwave_library.models.suggestions.suggestion_get(
-                storage_cnx, suggestion_id
+        except ValueError as error:
+            if detail_page:
+                is_htmx = flask.request.headers.get("HX-Request") == "true"
+                return flask.Response(
+                    str(error),
+                    status=200 if is_htmx else 400,
+                    mimetype="text/plain",
+                )
+            return rainwave_library.components.suggestion_detail_row(
+                previous_suggestion,
+                editable=True,
+                edit_result=("alert-danger", str(error)),
             )
-            accepted = (
-                suggestion is not None
-                and previous_suggestion.status != "accepted"
-                and suggestion.status == "accepted"
-            )
-            declined = (
-                suggestion is not None
-                and previous_suggestion.status != "declined"
-                and suggestion.status == "declined"
-            )
-        finally:
-            storage_cnx.close()
-        result = ("alert-success", "Suggestion updated.")
-    except ValueError as error:
-        result = ("alert-danger", str(error))
-        storage_cnx = rainwave_library.models.storage.connection_get(
-            app.config["STORAGE_CNX"]
+        if not updated:
+            flask.abort(404)
+        suggestion = rainwave_library.models.suggestions.suggestion_get(
+            con, suggestion_id
         )
-        try:
-            suggestion = rainwave_library.models.suggestions.suggestion_get(
-                storage_cnx, suggestion_id
-            )
-        finally:
-            storage_cnx.close()
 
     if suggestion is None:
         flask.abort(404)
-    if accepted:
-        _suggestion_accepted_announce(suggestion)
-    if declined:
-        _suggestion_declined_announce(suggestion)
+    if previous_suggestion.status != suggestion.status:
+        if suggestion.status == "accepted":
+            _suggestion_accepted_announce(suggestion)
+        elif suggestion.status == "declined":
+            _suggestion_declined_announce(suggestion)
+    if detail_page:
+        return _suggestion_action_response(suggestion)
     return rainwave_library.components.suggestion_detail_row(
-        suggestion, editable=True, edit_result=result
+        suggestion, editable=True, edit_result=("alert-success", "Suggestion updated.")
     )
 
 

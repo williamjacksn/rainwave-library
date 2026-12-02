@@ -711,18 +711,26 @@ def suggestion_edit_requester_discord_id_field(
 
 def _suggestion_edit_form(
     suggestion: SuggestionDetail,
-    edit_result: tuple[str, str] | None,
+    edit_result: tuple[str, str] | None = None,
+    *,
+    detail_page: bool = False,
 ) -> htpy.Element:
     rainwave_channels = [
         (channel_id, label)
         for channel_id, label in channels.items()
         if isinstance(channel_id, int) and channel_id in range(1, 7)
     ]
+    view = "page" if detail_page else None
+    update_url = flask.url_for(
+        "suggestion_update", suggestion_id=suggestion.id, view=view
+    )
     return htpy.form(
+        action=update_url,
         hx_disabled_elt="button",
-        hx_post=flask.url_for("suggestion_update", suggestion_id=suggestion.id),
-        hx_swap="outerHTML",
-        hx_target="closest tr",
+        hx_post=update_url,
+        hx_swap="textContent" if detail_page else "outerHTML",
+        hx_target="#suggestion-edit-error" if detail_page else "closest tr",
+        method="post",
     )[
         edit_result
         and htpy.div(f".alert.{edit_result[0]}", role="alert")[edit_result[1]],
@@ -852,22 +860,28 @@ def _suggestion_edit_form(
                 ],
             ],
         ],
-        htpy.div(".d-flex.gap-2.justify-content-between.mt-3")[
+        detail_page and htpy.div("#suggestion-edit-error.text-danger", role="alert"),
+        htpy.div(".d-flex.flex-wrap.gap-2.mt-3")[
             htpy.button(".btn.btn-success.btn-sm", type="submit")[
                 htpy.i(".bi-file-earmark-play"), " Save suggestion"
             ],
+            detail_page
+            and htpy.a(
+                ".btn.btn-secondary.btn-sm",
+                href=flask.url_for("suggestion_page", suggestion_id=suggestion.id),
+            )["Cancel"],
             htpy.button(
-                ".btn.btn-danger.btn-sm",
+                ".btn.btn-danger.btn-sm.ms-auto",
                 hx_confirm=(
                     f'Delete the suggestion "{suggestion.title}"? '
                     "This cannot be undone."
                 ),
                 hx_delete=flask.url_for(
-                    "suggestion_delete", suggestion_id=suggestion.id
+                    "suggestion_delete", suggestion_id=suggestion.id, view=view
                 ),
                 hx_disabled_elt="this",
                 hx_swap="delete",
-                hx_target="closest tr",
+                hx_target="closest form" if detail_page else "closest tr",
                 type="button",
             )[htpy.i(".bi-trash"), " Delete suggestion"],
         ],

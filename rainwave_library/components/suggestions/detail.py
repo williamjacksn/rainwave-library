@@ -46,6 +46,7 @@ def suggestion_page(
     staged_mp3_duration_seconds: float = 0.0,
 ) -> str:
     is_staff = flask.session.get("role") == "staff"
+    editing = is_staff and flask.request.args.get("edit") == "1"
     editable = is_staff or (
         suggestion.is_owned_by(str(flask.g.discord_id or ""))
         and suggestion.status in Suggestion.owner_editable_statuses
@@ -98,7 +99,7 @@ def suggestion_page(
         htpy.div(".pt-3.row")[
             htpy.div(".col", hx_vals='{"view":"page"}')[
                 _suggestion_title_block(
-                    suggestion, editable=editable, page_heading=True
+                    suggestion, editable=editable and not editing, page_heading=True
                 )
             ]
         ],
@@ -111,13 +112,28 @@ def suggestion_page(
                         htpy.h5(".mb-0")["Suggestion details"],
                     ),
                     htpy.div("#suggestion-summary-card-body.card-body.collapse.show")[
-                        _suggestion_quick_actions(
-                            suggestion,
-                            publish_blocked_reason=publish_blocked_reason,
-                            detail_page=True,
-                        ),
-                        summary,
-                        _suggestion_description_block(suggestion, editable=editable),
+                        _suggestion_edit_form(suggestion, detail_page=True)
+                        if editing
+                        else htpy.fragment[
+                            _suggestion_quick_actions(
+                                suggestion,
+                                publish_blocked_reason=publish_blocked_reason,
+                                detail_page=True,
+                            ),
+                            summary,
+                            _suggestion_description_block(
+                                suggestion, editable=editable
+                            ),
+                            is_staff
+                            and htpy.a(
+                                ".btn.btn-secondary.btn-sm.mt-3",
+                                href=flask.url_for(
+                                    "suggestion_page",
+                                    suggestion_id=suggestion.id,
+                                    edit=1,
+                                ),
+                            )[htpy.i(".bi-pencil"), " Edit suggestion"],
+                        ]
                     ],
                 ]
             ]
