@@ -500,16 +500,18 @@ def _suggestion_detail_table(
     ]
 
 
-def _suggestion_resolution_form(
+def suggestion_resolution_form(
     suggestion: SuggestionDetail,
     *,
     resolution: str,
-) -> htpy.Element:
+    comment_limit: int,
+    comment: str = "",
+    error: str | None = None,
+) -> str:
     if resolution not in {"accept", "decline"}:
         msg = "Invalid suggestion resolution."
         raise ValueError(msg)
     accepting = resolution == "accept"
-    resolved_status = "accepted" if accepting else "declined"
     action_label = "Accept suggestion" if accepting else "Decline suggestion"
     detail_page = flask.request.values.get("view") == "page"
     url = flask.url_for(
@@ -533,12 +535,13 @@ def _suggestion_resolution_form(
         else htpy.span(".text-secondary")["—"]
     )
     after_request = (
-        "if (event.detail.successful) {"
+        "if (event.detail.successful && "
+        "!event.detail.xhr.getResponseHeader('HX-Retarget')) {"
         "bootstrap.Modal.getOrCreateInstance("
         "document.getElementById('modal-lg')).hide();"
         "}"
     )
-    return htpy.form(
+    form = htpy.form(
         "#modal-lg-content.modal-content",
         action=url,
         hx_disabled_elt="button",
@@ -546,6 +549,14 @@ def _suggestion_resolution_form(
         hx_swap="outerHTML",
         hx_target="this" if detail_page else f"#suggestion-row-{suggestion.id}",
         method="post",
+        oninput=(
+            "const field = this.elements.comment;"
+            "const tooLong = this.elements['send-discord-notification'].checked "
+            "&& field.value.trim().length > Number(field.dataset.discordLimit);"
+            "field.classList.toggle('is-invalid', tooLong);"
+            "field.setCustomValidity(tooLong ? "
+            "'The comment is too long for Discord.' : '');"
+        ),
         **{"hx-on:htmx:after-request": after_request},
     )[
         htpy.div(".modal-header")[
@@ -558,6 +569,7 @@ def _suggestion_resolution_form(
             ),
         ],
         htpy.div(".modal-body")[
+            error and htpy.div(".alert.alert-danger", role="alert")[error],
             htpy.p[
                 "Review the suggestion and claim details before "
                 f"{'accepting' if accepting else 'declining'} it."
@@ -592,12 +604,17 @@ def _suggestion_resolution_form(
                 )["Comment (optional)"],
                 htpy.textarea(
                     f"#suggestion-{resolution}-comment.form-control",
+                    aria_describedby=f"suggestion-{resolution}-comment-help",
+                    data_discord_limit=comment_limit,
                     name="comment",
                     rows=4,
-                ),
-                htpy.div(".form-text")[
-                    "The comment will be added at the same time as the suggestion "
-                    f"is {resolved_status}."
+                )[comment],
+                htpy.div(".invalid-feedback")[
+                    "Shorten the comment or turn off the Discord notification."
+                ],
+                htpy.div(f"#suggestion-{resolution}-comment-help.form-text")[
+                    f"Discord notification comments can use up to {comment_limit:,} "
+                    "characters for this suggestion."
                 ],
             ],
             htpy.div(".form-check.mt-3")[
@@ -629,22 +646,7 @@ def _suggestion_resolution_form(
             ],
         ],
     ]
-
-
-def _suggestion_accept_form(suggestion: SuggestionDetail) -> htpy.Element:
-    return _suggestion_resolution_form(suggestion, resolution="accept")
-
-
-def suggestion_accept_form(suggestion: SuggestionDetail) -> str:
-    return str(_suggestion_accept_form(suggestion))
-
-
-def _suggestion_decline_form(suggestion: SuggestionDetail) -> htpy.Element:
-    return _suggestion_resolution_form(suggestion, resolution="decline")
-
-
-def suggestion_decline_form(suggestion: SuggestionDetail) -> str:
-    return str(_suggestion_decline_form(suggestion))
+    return str(form)
 
 
 def _suggestion_edit_requester_discord_id_field(

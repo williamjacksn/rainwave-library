@@ -90,6 +90,11 @@ def external_url_for(endpoint: str, *args, **kwargs) -> str:  # noqa: ANN002, AN
     )
 
 
+def _suggestion_discord_footer(suggestion_id: str) -> str:
+    detail_url = external_url_for("suggestion_page", suggestion_id=suggestion_id)
+    return f"\n-# [View suggestion details]({detail_url})"
+
+
 def _suggestion_discord_message_send(
     suggestion_id: str,
     content: str,
@@ -117,11 +122,10 @@ def _suggestion_discord_message_send(
             )
             return
 
-        detail_url = external_url_for("suggestion_page", suggestion_id=suggestion_id)
         rainwave_library.models.discord.send_message(
             bot_token,
             discord_channel_id,
-            f"{content}\n-# [View suggestion details]({detail_url})",
+            content + _suggestion_discord_footer(suggestion_id),
             mentioned_user_ids=mentioned_user_ids,
         )
     except Exception:
@@ -174,106 +178,28 @@ def _suggestion_channel_name(
     return rainwave_library.models.rainwave.channels.get(channel_id, "Unknown")
 
 
-def _suggestion_announcement_comment_add(
-    content: str,
-    mentioned_user_ids: tuple[str, ...],
-    *,
-    comment: str,
-    commenter_name: str | None,
-    commenter_discord_id: str | None,
-) -> tuple[str, tuple[str, ...]]:
-    if not comment.strip():
-        return content, mentioned_user_ids
-
-    commenter = (
-        f"<@{commenter_discord_id}>"
-        if commenter_discord_id
-        else commenter_name or "A staff member"
-    )
-    content += f"\n\n{commenter} said: {comment.strip()}"
-    if commenter_discord_id and commenter_discord_id not in mentioned_user_ids:
-        mentioned_user_ids += (commenter_discord_id,)
-    return content, mentioned_user_ids
-
-
-def _suggestion_accepted_announce(
+def _suggestion_resolution_text(
     suggestion: rainwave_library.models.suggestions.SuggestionDetail,
-    *,
-    comment: str = "",
-    commenter_name: str | None = None,
-    commenter_discord_id: str | None = None,
-) -> None:
-    channel_name = _suggestion_channel_name(suggestion)
+    status: str,
+) -> str:
     kind_label = rainwave_library.models.suggestions.Suggestion.kind_labels[
         suggestion.kind
     ].lower()
-    if suggestion.requester_discord_id:
-        content = (
-            f"<@{suggestion.requester_discord_id}> your {kind_label} suggestion "
-            f"**{suggestion.title}** for the {channel_name} channel was accepted."
-        )
-        mentioned_user_ids = (suggestion.requester_discord_id,)
-    else:
-        content = (
-            f"The {kind_label} suggestion **{suggestion.title}** "
-            f"for the {channel_name} channel was accepted."
-        )
-        mentioned_user_ids = ()
-
-    if suggestion.kind in {"new-album", "add-to-existing-album"}:
+    subject = (
+        f"<@{suggestion.requester_discord_id}> your"
+        if suggestion.requester_discord_id
+        else "The"
+    )
+    content = (
+        f"{subject} {kind_label} suggestion **{suggestion.title}** "
+        f"for the {_suggestion_channel_name(suggestion)} channel was {status}."
+    )
+    if status == "accepted" and suggestion.kind in {
+        "new-album",
+        "add-to-existing-album",
+    }:
         content += " New music will be added to Rainwave in a future update."
-
-    content, mentioned_user_ids = _suggestion_announcement_comment_add(
-        content,
-        mentioned_user_ids,
-        comment=comment,
-        commenter_name=commenter_name,
-        commenter_discord_id=commenter_discord_id,
-    )
-    _suggestion_discord_message_send(
-        suggestion.id,
-        content,
-        mentioned_user_ids,
-    )
-
-
-def _suggestion_declined_announce(
-    suggestion: rainwave_library.models.suggestions.SuggestionDetail,
-    *,
-    comment: str = "",
-    commenter_name: str | None = None,
-    commenter_discord_id: str | None = None,
-) -> None:
-    channel_name = _suggestion_channel_name(suggestion)
-    kind_label = rainwave_library.models.suggestions.Suggestion.kind_labels[
-        suggestion.kind
-    ].lower()
-    if suggestion.requester_discord_id:
-        content = (
-            f"<@{suggestion.requester_discord_id}> your {kind_label} suggestion "
-            f"**{suggestion.title}** for the {channel_name} channel was declined."
-        )
-        mentioned_user_ids = (suggestion.requester_discord_id,)
-    else:
-        content = (
-            f"The {kind_label} suggestion **{suggestion.title}** "
-            f"for the {channel_name} channel was declined."
-        )
-        mentioned_user_ids = ()
-
-    content, mentioned_user_ids = _suggestion_announcement_comment_add(
-        content,
-        mentioned_user_ids,
-        comment=comment,
-        commenter_name=commenter_name,
-        commenter_discord_id=commenter_discord_id,
-    )
-
-    _suggestion_discord_message_send(
-        suggestion.id,
-        content,
-        mentioned_user_ids,
-    )
+    return content
 
 
 def signed_in(f: typing.Callable) -> typing.Callable:
@@ -3454,104 +3380,107 @@ def suggestion_release(suggestion_id: str) -> werkzeug.Response | str:
     return _suggestion_action_response(suggestion)
 
 
-@app.route("/suggestions/<suggestion_id>/decline", methods=["GET", "POST"])
-@secure
-def suggestion_decline(suggestion_id: str) -> werkzeug.Response | str:
-    storage_cnx = rainwave_library.models.storage.connection_get(
-        app.config["STORAGE_CNX"]
-    )
-    try:
+def _suggestion_resolve(
+    suggestion_id: str, resolution: typing.Literal["accept", "decline"]
+) -> werkzeug.Response | str:
+    accepting = resolution == "accept"
+    status = "accepted" if accepting else "declined"
+    actor_id = str(flask.g.discord_id) if flask.g.discord_id else None
+    actor_name = flask.g.discord_display_name
+    commenter = f"<@{actor_id}>" if actor_id else actor_name or "A staff member"
+    attribution = f"\n\n{commenter} said: "
+    comment = flask.request.form.get("comment", "").replace("\r\n", "\n").strip()
+    send_notification = flask.request.form.get("send-discord-notification") == "1"
+
+    with closing(
+        rainwave_library.models.storage.connection_get(app.config["STORAGE_CNX"])
+    ) as con:
         suggestion = rainwave_library.models.suggestions.suggestion_get(
-            storage_cnx, suggestion_id
+            con, suggestion_id
         )
         if suggestion is None:
             flask.abort(404)
         if suggestion.status not in ("new", "claimed"):
-            flask.abort(409, "Only new or claimed suggestions can be declined.")
-        if flask.request.method == "GET":
-            return rainwave_library.components.suggestion_decline_form(suggestion)
+            flask.abort(409, f"Only new or claimed suggestions can be {status}.")
 
-        comment = flask.request.form.get("comment", "")
-        send_discord_notification = (
-            flask.request.form.get("send-discord-notification") == "1"
+        content = _suggestion_resolution_text(suggestion, status)
+        footer = _suggestion_discord_footer(suggestion_id)
+        discord = rainwave_library.models.discord
+        remaining = discord.MESSAGE_CONTENT_LIMIT - discord.message_length(
+            content + footer
         )
-        declined = rainwave_library.models.suggestions.suggestion_decline(
-            storage_cnx,
+        comment_limit = max(0, remaining - discord.message_length(attribution))
+        error = None
+        if send_notification and remaining < 0:
+            error = (
+                "The suggestion details alone exceed Discord's message limit. "
+                "Shorten the suggestion title or turn off the Discord notification."
+            )
+        elif send_notification and discord.message_length(comment) > comment_limit:
+            error = (
+                f"Shorten the comment to {comment_limit:,} characters or fewer, "
+                "or turn off the Discord notification."
+            )
+        if flask.request.method == "GET" or error:
+            form = rainwave_library.components.suggestion_resolution_form(
+                suggestion,
+                resolution=resolution,
+                comment_limit=comment_limit,
+                comment=comment,
+                error=error,
+            )
+            if not error:
+                return form
+            response = flask.make_response(form)
+            response.headers["HX-Retarget"] = "#modal-lg-content"
+            response.headers["HX-Reswap"] = "outerHTML"
+            if flask.request.headers.get("HX-Request") != "true":
+                response.status_code = 422
+            return response
+
+        mentioned_ids = (
+            (suggestion.requester_discord_id,)
+            if suggestion.requester_discord_id
+            else ()
+        )
+        if send_notification and comment:
+            content += attribution + comment
+            if actor_id and actor_id not in mentioned_ids:
+                mentioned_ids += (actor_id,)
+        resolve = (
+            rainwave_library.models.suggestions.suggestion_accept
+            if accepting
+            else rainwave_library.models.suggestions.suggestion_decline
+        )
+        if not resolve(
+            con,
             suggestion_id,
-            actor_name=flask.g.discord_display_name,
-            actor_discord_id=(str(flask.g.discord_id) if flask.g.discord_id else None),
+            actor_name=actor_name,
+            actor_discord_id=actor_id,
             comment=comment,
-        )
-        if not declined:
-            flask.abort(409, "This suggestion is no longer available to decline.")
+        ):
+            flask.abort(409, f"This suggestion is no longer available to {resolution}.")
         suggestion = rainwave_library.models.suggestions.suggestion_get(
-            storage_cnx, suggestion_id
+            con, suggestion_id
         )
-    finally:
-        storage_cnx.close()
 
     if suggestion is None:
         flask.abort(404)
-    if send_discord_notification:
-        _suggestion_declined_announce(
-            suggestion,
-            comment=comment,
-            commenter_name=flask.g.discord_display_name,
-            commenter_discord_id=(
-                str(flask.g.discord_id) if flask.g.discord_id else None
-            ),
-        )
+    if send_notification:
+        _suggestion_discord_message_send(suggestion_id, content, mentioned_ids)
     return _suggestion_action_response(suggestion, redirect_without_htmx=True)
+
+
+@app.route("/suggestions/<suggestion_id>/decline", methods=["GET", "POST"])
+@secure
+def suggestion_decline(suggestion_id: str) -> werkzeug.Response | str:
+    return _suggestion_resolve(suggestion_id, "decline")
 
 
 @app.route("/suggestions/<suggestion_id>/accept", methods=["GET", "POST"])
 @secure
 def suggestion_accept(suggestion_id: str) -> werkzeug.Response | str:
-    storage_cnx = rainwave_library.models.storage.connection_get(
-        app.config["STORAGE_CNX"]
-    )
-    try:
-        suggestion = rainwave_library.models.suggestions.suggestion_get(
-            storage_cnx, suggestion_id
-        )
-        if suggestion is None:
-            flask.abort(404)
-        if suggestion.status not in ("new", "claimed"):
-            flask.abort(409, "Only new or claimed suggestions can be accepted.")
-        if flask.request.method == "GET":
-            return rainwave_library.components.suggestion_accept_form(suggestion)
-
-        comment = flask.request.form.get("comment", "")
-        send_discord_notification = (
-            flask.request.form.get("send-discord-notification") == "1"
-        )
-        accepted = rainwave_library.models.suggestions.suggestion_accept(
-            storage_cnx,
-            suggestion_id,
-            actor_name=flask.g.discord_display_name,
-            actor_discord_id=(str(flask.g.discord_id) if flask.g.discord_id else None),
-            comment=comment,
-        )
-        if not accepted:
-            flask.abort(409, "This suggestion is no longer available to accept.")
-        suggestion = rainwave_library.models.suggestions.suggestion_get(
-            storage_cnx, suggestion_id
-        )
-    finally:
-        storage_cnx.close()
-
-    if suggestion is None:
-        flask.abort(404)
-    if send_discord_notification:
-        _suggestion_accepted_announce(
-            suggestion,
-            comment=comment,
-            commenter_name=flask.g.discord_display_name,
-            commenter_discord_id=(
-                str(flask.g.discord_id) if flask.g.discord_id else None
-            ),
-        )
-    return _suggestion_action_response(suggestion, redirect_without_htmx=True)
+    return _suggestion_resolve(suggestion_id, "accept")
 
 
 @app.route("/suggestions/<suggestion_id>/complete", methods=["POST"])
@@ -3643,11 +3572,17 @@ def suggestion_update(suggestion_id: str) -> werkzeug.Response | str:
 
     if suggestion is None:
         flask.abort(404)
-    if previous_suggestion.status != suggestion.status:
-        if suggestion.status == "accepted":
-            _suggestion_accepted_announce(suggestion)
-        elif suggestion.status == "declined":
-            _suggestion_declined_announce(suggestion)
+    if previous_suggestion.status != suggestion.status and suggestion.status in (
+        "accepted",
+        "declined",
+    ):
+        _suggestion_discord_message_send(
+            suggestion.id,
+            _suggestion_resolution_text(suggestion, suggestion.status),
+            (suggestion.requester_discord_id,)
+            if suggestion.requester_discord_id
+            else (),
+        )
     if detail_page:
         return _suggestion_action_response(suggestion)
     return rainwave_library.components.suggestion_detail_row(

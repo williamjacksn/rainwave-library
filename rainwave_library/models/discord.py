@@ -1,6 +1,12 @@
 import httpx
 
 _API_ROOT = "https://discord.com/api/v10"
+MESSAGE_CONTENT_LIMIT = 2000
+
+
+def message_length(content: str) -> int:
+    # Count UTF-16 code units to match the length used by the browser.
+    return len(content.encode("utf-16-le")) // 2
 
 
 def exchange_authorization_code(

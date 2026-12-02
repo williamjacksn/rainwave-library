@@ -39,10 +39,9 @@ from .release import (
     suggestion_schedule_release_target,
 )
 from .summary import (
-    suggestion_accept_form,
     suggestion_assign_form,
-    suggestion_decline_form,
     suggestion_edit_requester_discord_id_field,
+    suggestion_resolution_form,
     suggestion_row,
 )
 from .wizard import suggestion_wizard_body
@@ -50,13 +49,11 @@ from .wizard import suggestion_wizard_body
 __all__ = (
     "staff_suggestion_create_form",
     "staff_suggestion_requester_discord_id_field",
-    "suggestion_accept_form",
     "suggestion_activity_block",
     "suggestion_assign_form",
     "suggestion_comment_button",
     "suggestion_comment_form",
     "suggestion_create_form",
-    "suggestion_decline_form",
     "suggestion_default_filters_saved",
     "suggestion_description_block",
     "suggestion_description_form",
@@ -73,6 +70,7 @@ __all__ = (
     "suggestion_music_review_controls",
     "suggestion_normalize_filenames_form",
     "suggestion_page",
+    "suggestion_resolution_form",
     "suggestion_row",
     "suggestion_schedule_release_duration",
     "suggestion_schedule_release_form",
