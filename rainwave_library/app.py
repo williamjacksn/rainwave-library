@@ -1983,9 +1983,9 @@ def _suggestion_file_reviews_get(
         storage_cnx.close()
 
 
-@app.route("/suggestions/<suggestion_id>", methods=["GET"])
-@secure
-def suggestion_page(suggestion_id: str) -> str:
+def _visible_suggestion_get(
+    suggestion_id: str,
+) -> rainwave_library.models.suggestions.SuggestionDetail:
     storage_cnx_ = rainwave_library.models.storage.connection_get(
         app.config["STORAGE_CNX"]
     )
@@ -1997,6 +1997,24 @@ def suggestion_page(suggestion_id: str) -> str:
         storage_cnx_.close()
     if suggestion is None:
         flask.abort(404)
+    is_owner = bool(flask.g.discord_id) and suggestion.requester_discord_id == str(
+        flask.g.discord_id
+    )
+    if (
+        suggestion.status == "draft"
+        and not is_owner
+        and flask.session.get("role") != "staff"
+    ):
+        flask.abort(404)
+    return suggestion
+
+
+@app.route("/suggestions/<suggestion_id>", methods=["GET"])
+@signed_in
+def suggestion_page(suggestion_id: str) -> str:
+    suggestion = _visible_suggestion_get(suggestion_id)
+    if flask.session.get("role") != "staff":
+        return rainwave_library.components.suggestion_page(suggestion)
     staged_files, folder_path, music_tags = _suggestion_staged_files_get(suggestion_id)
     music_reviews = _suggestion_file_reviews_get(suggestion_id)
     staged_mp3_duration_seconds = (
@@ -3096,20 +3114,8 @@ def suggestion_publish(suggestion_id: str) -> str:
 @app.route("/suggestions/<suggestion_id>/activity", methods=["GET"])
 @signed_in
 def suggestion_activity(suggestion_id: str) -> str:
-    storage_cnx_ = rainwave_library.models.storage.connection_get(
-        app.config["STORAGE_CNX"]
-    )
-    try:
-        suggestion = rainwave_library.models.suggestions.suggestion_get(
-            storage_cnx_, suggestion_id
-        )
-    finally:
-        storage_cnx_.close()
-
-    if suggestion is None:
-        flask.abort(404)
     return rainwave_library.components.suggestion_activity_block(
-        suggestion,
+        _visible_suggestion_get(suggestion_id),
         comments_only=flask.request.args.get("comments_only") == "1",
     )
 

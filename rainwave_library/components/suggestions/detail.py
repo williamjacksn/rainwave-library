@@ -47,6 +47,7 @@ def suggestion_page(
     music_reviews: dict[str, SuggestionFileReview] | None = None,
     staged_mp3_duration_seconds: float = 0.0,
 ) -> str:
+    is_staff = flask.session.get("role") == "staff"
     channel_badges: htpy.Node = (
         htpy.fragment[
             [
@@ -106,7 +107,8 @@ def suggestion_page(
                     htpy.div("#suggestion-summary-card-body.card-body.collapse.show")[
                         summary,
                         _suggestion_description_block(suggestion, editable=False),
-                        htpy.div(".d-flex.justify-content-start.mt-3")[
+                        is_staff
+                        and htpy.div(".d-flex.justify-content-start.mt-3")[
                             _suggestion_schedule_release_button()
                         ],
                     ],
@@ -122,7 +124,7 @@ def suggestion_page(
                         htpy.h5(".mb-0")["Links"],
                     ),
                     htpy.div("#suggestion-links-card-body.card-body.collapse.show")[
-                        _suggestion_links_block(suggestion)
+                        _suggestion_links_block(suggestion, is_staff=is_staff)
                     ],
                 ]
             ]
@@ -141,7 +143,8 @@ def suggestion_page(
                 ]
             ]
         ],
-        htpy.div(".pt-3.row")[
+        is_staff
+        and htpy.div(".pt-3.row")[
             htpy.div(".col")[
                 _suggestion_files_card(
                     suggestion.id,
@@ -152,11 +155,12 @@ def suggestion_page(
                 )
             ]
         ],
-        _suggestion_schedule_release_modal(
+        is_staff
+        and _suggestion_schedule_release_modal(
             suggestion,
             staged_mp3_duration_seconds,
         ),
-        htpy.div("#audio"),
+        is_staff and htpy.div("#audio"),
     ]
     return str(_base(content))
 

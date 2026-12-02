@@ -261,6 +261,10 @@ def _suggestion_row(suggestion: Suggestion) -> htpy.Element:
         _suggestion_staff_action_state(suggestion)
     )
     kind_label = Suggestion.kind_labels.get(suggestion.kind, suggestion.kind)
+    title_link = htpy.a(
+        ".fw-semibold.text-break",
+        href=flask.url_for("suggestion_page", suggestion_id=suggestion.id),
+    )[suggestion.title]
     return htpy.tr(id=f"suggestion-row-{suggestion.id}")[
         htpy.td(".text-center.text-nowrap")[
             htpy.a(
@@ -278,7 +282,7 @@ def _suggestion_row(suggestion: Suggestion) -> htpy.Element:
             )[htpy.i(".bi-eye")],
         ],
         htpy.td(".d-table-cell.d-md-none")[
-            htpy.div(".fw-semibold.text-break")[suggestion.title],
+            title_link,
             htpy.div(".d-flex.flex-wrap.gap-1.mt-1")[
                 _suggestion_status_badge(suggestion.status),
             ],
@@ -348,7 +352,7 @@ def _suggestion_row(suggestion: Suggestion) -> htpy.Element:
             [channel_badge(channel_id) for channel_id in suggestion.channel_ids]
             or htpy.span(".text-secondary")["—"]
         ],
-        htpy.td(".d-none.d-md-table-cell")[htpy.div(".fw-semibold")[suggestion.title],],
+        htpy.td(".d-none.d-md-table-cell")[title_link],
         htpy.td(".d-none.d-md-table-cell.text-nowrap")[kind_label],
         htpy.td(".d-none.d-md-table-cell.text-nowrap")[
             _suggestion_user_identity(
