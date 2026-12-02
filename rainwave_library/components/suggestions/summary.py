@@ -93,15 +93,20 @@ def _suggestion_quick_actions(
     )
     actions = [
         is_staff
-        and not detail_page
-        and htpy.button(
-            ".btn.btn-secondary.btn-sm",
-            hx_get=flask.url_for(
-                "suggestion_details",
-                suggestion_id=suggestion.id,
-            ),
-            hx_swap="outerHTML",
-            type="button",
+        and (
+            htpy.a(
+                ".btn.btn-secondary.btn-sm",
+                href=flask.url_for(
+                    "suggestion_page", suggestion_id=suggestion.id, edit=1
+                ),
+            )
+            if detail_page
+            else htpy.button(
+                ".btn.btn-secondary.btn-sm",
+                hx_get=flask.url_for("suggestion_details", suggestion_id=suggestion.id),
+                hx_swap="outerHTML",
+                type="button",
+            )
         )[htpy.i(".bi-pencil"), " Edit"],
         claimable
         and htpy.button(

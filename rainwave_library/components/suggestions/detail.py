@@ -124,15 +124,6 @@ def suggestion_page(
                             _suggestion_description_block(
                                 suggestion, editable=editable
                             ),
-                            is_staff
-                            and htpy.a(
-                                ".btn.btn-secondary.btn-sm.mt-3",
-                                href=flask.url_for(
-                                    "suggestion_page",
-                                    suggestion_id=suggestion.id,
-                                    edit=1,
-                                ),
-                            )[htpy.i(".bi-pencil"), " Edit suggestion"],
                         ]
                     ],
                 ]
