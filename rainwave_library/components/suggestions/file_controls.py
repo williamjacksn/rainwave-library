@@ -386,7 +386,7 @@ def suggestion_normalize_filenames_form(
                     ),
                 ],
                 status,
-                normalizations
+                bool(normalizations)
                 and htpy.div(".table-responsive")[
                     htpy.table(".align-middle.mb-0.table.table-sm")[
                         htpy.thead[

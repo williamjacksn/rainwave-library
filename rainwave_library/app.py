@@ -25,7 +25,7 @@ import rainwave_library.components
 import rainwave_library.models
 
 app = flask.Flask(__name__)
-app.wsgi_app = werkzeug.middleware.proxy_fix.ProxyFix(  # ty:ignore[invalid-assignment]
+app.wsgi_app = werkzeug.middleware.proxy_fix.ProxyFix(
     app.wsgi_app, x_for=1, x_proto=1, x_port=1
 )
 
@@ -517,7 +517,7 @@ def library_browser_folder_delete(browser_root: str) -> werkzeug.Response:
     redirect_url = flask.url_for(
         "library_browser",
         browser_root=selected_root.value,
-        **({"path": parent_path} if parent_path else {}),
+        path=parent_path or None,
     )
     if flask.request.headers.get("HX-Request") == "true":
         response = flask.make_response()
@@ -536,7 +536,7 @@ def upcoming_music() -> werkzeug.Response:
             browser_root=(
                 rainwave_library.models.storage.LibraryBrowserRoot.UPCOMING.value
             ),
-            **({"path": path} if path else {}),
+            path=path or None,
         )
     )
 
@@ -551,7 +551,7 @@ def upcoming_music_file() -> werkzeug.Response:
             browser_root=(
                 rainwave_library.models.storage.LibraryBrowserRoot.UPCOMING.value
             ),
-            **({"path": path} if path else {}),
+            path=path or None,
         )
     )
 
