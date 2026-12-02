@@ -175,7 +175,11 @@ def _suggestion_title_block(
         ".align-items-center.d-flex.flex-grow-1.gap-2",
         id=f"suggestion-title-{suggestion.id}",
     )[
-        htpy.h5(".mb-0.text-break")[suggestion.title],
+        htpy.h5(".mb-0.text-break")[
+            htpy.a(href=flask.url_for("suggestion_page", suggestion_id=suggestion.id))[
+                suggestion.title
+            ]
+        ],
         editable
         and htpy.button(
             ".btn.btn-link.p-0.text-decoration-none",
