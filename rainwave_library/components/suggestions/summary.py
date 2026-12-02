@@ -735,15 +735,6 @@ def _suggestion_edit_form(
         edit_result
         and htpy.div(f".alert.{edit_result[0]}", role="alert")[edit_result[1]],
         htpy.div(".g-3.row")[
-            htpy.div(".col-12.small.text-secondary")[
-                "Suggestion ID: ",
-                htpy.a(
-                    href=flask.url_for(
-                        "suggestion_page",
-                        suggestion_id=suggestion.id,
-                    )
-                )[htpy.code[suggestion.id]],
-            ],
             htpy.div(".col-12")[
                 htpy.label(".form-label", for_="title")["Title"],
                 htpy.input(
