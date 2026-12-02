@@ -514,6 +514,22 @@ def _suggestion_files_card(
             htpy.div(".d-flex.flex-wrap.gap-2.mt-3")[
                 has_music and _suggestion_normalize_filenames_button(suggestion_id),
                 _suggestion_add_to_library_button(suggestion_id),
+                folder_path
+                and pathlib.Path(folder_path).is_dir()
+                and htpy.button(
+                    ".btn.btn-outline-danger",
+                    hx_confirm=(
+                        "Permanently remove this suggestion's staging folder, "
+                        "including all files, subfolders, and file review decisions?"
+                    ),
+                    hx_delete=flask.url_for(
+                        "suggestion_folder_delete", suggestion_id=suggestion_id
+                    ),
+                    hx_disabled_elt="this",
+                    hx_swap="outerHTML",
+                    hx_target="#suggestion-files-card",
+                    type="button",
+                )[htpy.i(".bi-trash"), " Remove staging folder"],
             ],
             [
                 _suggestion_file_section(

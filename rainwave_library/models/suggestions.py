@@ -246,6 +246,19 @@ def suggestion_file_reviews_get(
     }
 
 
+def suggestion_file_reviews_delete(
+    con: sqlite3.Connection,
+    suggestion_id: str,
+    reviews: typing.Iterable[SuggestionFileReview],
+) -> None:
+    with con:
+        con.executemany(
+            "delete from suggestion_file_reviews "
+            "where suggestion_id = ? and relative_path = ? and reviewed_at = ?",
+            ((suggestion_id, r.relative_path, r.reviewed_at) for r in reviews),
+        )
+
+
 def suggestion_file_review_set(
     con: sqlite3.Connection,
     suggestion_id: str,

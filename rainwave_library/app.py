@@ -2311,6 +2311,69 @@ def suggestion_file_delete(suggestion_id: str) -> str:
     )
 
 
+@app.delete("/suggestions/<suggestion_id>/staging-folder")
+@signed_in
+def suggestion_folder_delete(suggestion_id: str) -> str:
+    if flask.session.get("role") != "staff":
+        flask.abort(403)
+    with closing(
+        rainwave_library.models.storage.connection_get(app.config["STORAGE_CNX"])
+    ) as con:
+        suggestion = rainwave_library.models.suggestions.suggestion_get(
+            con, suggestion_id
+        )
+        if suggestion is None:
+            flask.abort(404)
+        reviews = rainwave_library.models.suggestions.suggestion_file_reviews_get(
+            con, suggestion_id
+        )
+        # Release the SQLite read transaction while removing the files.
+        con.commit()
+
+        try:
+            removed = rainwave_library.models.storage.suggestion_staging_folder_delete(
+                app.config["LIBRARY_ROOT"], suggestion_id
+            )
+        except ValueError as error:
+            return rainwave_library.components.suggestion_files_card(
+                suggestion_id, (), ("alert-danger", str(error))
+            )
+        except OSError:
+            app.logger.exception(
+                "Could not remove staging folder for %s", suggestion_id
+            )
+            result = ("alert-danger", "The staging folder could not be fully removed.")
+        else:
+            result = (
+                ("alert-success", "Removed the staging folder.")
+                if removed
+                else ("alert-info", "The staging folder was already absent.")
+            )
+
+        staged_files, folder_path, music_tags = _suggestion_staged_files_get(
+            suggestion_id
+        )
+        removed_reviews = []
+        for review in reviews.values():
+            try:
+                (folder_path / review.relative_path).lstat()
+            except FileNotFoundError:
+                removed_reviews.append(review)
+            except OSError:
+                continue
+        rainwave_library.models.suggestions.suggestion_file_reviews_delete(
+            con, suggestion_id, removed_reviews
+        )
+    return rainwave_library.components.suggestion_files_card(
+        suggestion_id,
+        staged_files,
+        result,
+        folder_path=str(folder_path),
+        music_tags=music_tags,
+        music_reviews=reviews,
+    )
+
+
 @app.route(
     "/suggestions/<suggestion_id>/files/normalize",
     methods=["GET", "POST"],

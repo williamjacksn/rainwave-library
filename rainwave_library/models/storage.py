@@ -656,6 +656,22 @@ def suggestion_staging_folder_get(
     return suggestion_root
 
 
+def suggestion_staging_folder_delete(
+    library_root: pathlib.Path,
+    suggestion_id: str,
+) -> bool:
+    staging_root = (library_root / "staging").resolve()
+    folder = suggestion_staging_folder_get(library_root, suggestion_id)
+    if folder.parent != staging_root or folder.name != suggestion_id:
+        msg = "Only the suggestion's own staging folder can be removed."
+        raise ValueError(msg)
+    try:
+        shutil.rmtree(folder)
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def suggestion_staging_mp3_duration_get(
     library_root: pathlib.Path,
     suggestion_id: str,
