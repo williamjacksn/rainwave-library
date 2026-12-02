@@ -256,6 +256,19 @@ def _suggestion_quick_actions(
     )[actions]
 
 
+def _suggestion_date(timestamp: str | None) -> htpy.Node:
+    return _suggestion_value(timestamp[:10] if timestamp else None)
+
+
+def _suggestion_detail_item(title: str, content: htpy.Node) -> htpy.Element:
+    return htpy.div(".col-auto")[
+        htpy.div(".border-bottom.fw-bold.small.text-body-secondary.text-uppercase")[
+            title
+        ],
+        content,
+    ]
+
+
 def _suggestion_row(suggestion: Suggestion) -> htpy.Element:
     _is_staff, claimable, _assignable, releasable, _resolvable, _completable = (
         _suggestion_staff_action_state(suggestion)
@@ -265,6 +278,47 @@ def _suggestion_row(suggestion: Suggestion) -> htpy.Element:
         ".fw-semibold.text-break",
         href=flask.url_for("suggestion_page", suggestion_id=suggestion.id),
     )[suggestion.title]
+    channel_badges = [
+        channel_badge(channel_id) for channel_id in suggestion.channel_ids
+    ] or htpy.span(".text-secondary")["—"]
+    status_badge = _suggestion_status_badge(suggestion.status)
+    suggested_by = _suggestion_user_identity(
+        suggestion.requester_name, suggestion.requester_avatar_url
+    )
+    suggested_at = _suggestion_date(suggestion.requested_at)
+    claimed_by = htpy.fragment[
+        _suggestion_user_identity(
+            suggestion.claimed_by_name,
+            suggestion.claimed_by_avatar_url,
+            empty_placeholder=not claimable,
+        ),
+        claimable
+        and htpy.button(
+            ".btn.btn-link.p-0.text-decoration-none",
+            aria_label=f"Claim {suggestion.title}",
+            hx_confirm=f"Are you sure you want to claim {suggestion.title}?",
+            hx_disabled_elt="this",
+            hx_post=flask.url_for("suggestion_claim", suggestion_id=suggestion.id),
+            hx_swap="outerHTML",
+            hx_target="closest tr",
+            title="Claim suggestion",
+            type="button",
+        )[htpy.i(".bi-person-check")],
+        releasable
+        and htpy.button(
+            ".btn.btn-link.ms-1.p-0.text-danger.text-decoration-none",
+            aria_label=f"Release claim on {suggestion.title}",
+            hx_confirm=(
+                f"Are you sure you want to release your claim on {suggestion.title}?"
+            ),
+            hx_disabled_elt="this",
+            hx_post=flask.url_for("suggestion_release", suggestion_id=suggestion.id),
+            hx_swap="outerHTML",
+            hx_target="closest tr",
+            title="Release claim",
+            type="button",
+        )[htpy.i(".bi-person-dash")],
+    ]
     return htpy.tr(id=f"suggestion-row-{suggestion.id}")[
         htpy.td(".text-center.text-nowrap")[
             htpy.a(
@@ -281,126 +335,24 @@ def _suggestion_row(suggestion: Suggestion) -> htpy.Element:
                 title="View suggestion details",
             )[htpy.i(".bi-eye")],
         ],
-        htpy.td(".d-table-cell.d-md-none")[
+        htpy.td(".d-table-cell.d-lg-none.p-2")[
             title_link,
-            htpy.div(".d-flex.flex-wrap.gap-1.mt-1")[
-                _suggestion_status_badge(suggestion.status),
-            ],
-            htpy.div(".small.mt-2")[
-                htpy.strong["Type: "],
-                kind_label,
-            ],
-            htpy.div(".small.mt-2")[
-                htpy.strong["Channels: "],
-                [channel_badge(channel_id) for channel_id in suggestion.channel_ids]
-                or htpy.span(".text-secondary")["—"],
-            ],
-            htpy.div(".small.mt-1")[
-                htpy.strong["Suggested by: "],
-                _suggestion_user_identity(
-                    suggestion.requester_name,
-                    suggestion.requester_avatar_url,
-                ),
-            ],
-            suggestion.requested_at
-            and htpy.div(".small.mt-1")[
-                htpy.strong["Suggested at: "], suggestion.requested_at[:10]
-            ],
-            (suggestion.claimed_by_name or claimable or releasable)
-            and htpy.div(".small.mt-1")[
-                htpy.strong["Claimed by: "],
-                _suggestion_user_identity(
-                    suggestion.claimed_by_name,
-                    suggestion.claimed_by_avatar_url,
-                    empty_placeholder=not claimable,
-                ),
-                claimable
-                and htpy.button(
-                    ".btn.btn-link.ms-1.p-0.text-decoration-none",
-                    aria_label=f"Claim {suggestion.title}",
-                    hx_confirm=(f"Are you sure you want to claim {suggestion.title}?"),
-                    hx_disabled_elt="this",
-                    hx_post=flask.url_for(
-                        "suggestion_claim", suggestion_id=suggestion.id
-                    ),
-                    hx_swap="outerHTML",
-                    hx_target="closest tr",
-                    title="Claim suggestion",
-                    type="button",
-                )[htpy.i(".bi-person-check")],
-                releasable
-                and htpy.button(
-                    ".btn.btn-link.ms-1.p-0.text-danger.text-decoration-none",
-                    aria_label=f"Release claim on {suggestion.title}",
-                    hx_confirm=(
-                        "Are you sure you want to release your claim on "
-                        f"{suggestion.title}?"
-                    ),
-                    hx_disabled_elt="this",
-                    hx_post=flask.url_for(
-                        "suggestion_release", suggestion_id=suggestion.id
-                    ),
-                    hx_swap="outerHTML",
-                    hx_target="closest tr",
-                    title="Release claim",
-                    type="button",
-                )[htpy.i(".bi-person-dash")],
+            htpy.div(".gx-3.gy-2.mt-0.row")[
+                _suggestion_detail_item("Suggestion type", kind_label),
+                _suggestion_detail_item("Channels", channel_badges),
+                _suggestion_detail_item("Status", status_badge),
+                _suggestion_detail_item("Suggested by", suggested_by),
+                _suggestion_detail_item("Suggested at", suggested_at),
+                _suggestion_detail_item("Claimed by", claimed_by),
             ],
         ],
-        htpy.td(".d-none.d-md-table-cell")[_suggestion_status_badge(suggestion.status)],
-        htpy.td(".d-none.d-md-table-cell")[
-            [channel_badge(channel_id) for channel_id in suggestion.channel_ids]
-            or htpy.span(".text-secondary")["—"]
-        ],
-        htpy.td(".d-none.d-md-table-cell")[title_link],
-        htpy.td(".d-none.d-md-table-cell.text-nowrap")[kind_label],
-        htpy.td(".d-none.d-md-table-cell.text-nowrap")[
-            _suggestion_user_identity(
-                suggestion.requester_name,
-                suggestion.requester_avatar_url,
-            ),
-        ],
-        htpy.td(".d-none.d-md-table-cell.text-nowrap")[
-            suggestion.requested_at[:10]
-            if suggestion.requested_at
-            else htpy.span(".text-secondary")["—"]
-        ],
-        htpy.td(".d-none.d-md-table-cell.text-nowrap")[
-            _suggestion_user_identity(
-                suggestion.claimed_by_name,
-                suggestion.claimed_by_avatar_url,
-                empty_placeholder=not claimable,
-            ),
-            claimable
-            and htpy.button(
-                ".btn.btn-link.p-0.text-decoration-none",
-                aria_label=f"Claim {suggestion.title}",
-                hx_confirm=f"Are you sure you want to claim {suggestion.title}?",
-                hx_disabled_elt="this",
-                hx_post=flask.url_for("suggestion_claim", suggestion_id=suggestion.id),
-                hx_swap="outerHTML",
-                hx_target="closest tr",
-                title="Claim suggestion",
-                type="button",
-            )[htpy.i(".bi-person-check")],
-            releasable
-            and htpy.button(
-                ".btn.btn-link.ms-1.p-0.text-danger.text-decoration-none",
-                aria_label=f"Release claim on {suggestion.title}",
-                hx_confirm=(
-                    "Are you sure you want to release your claim on "
-                    f"{suggestion.title}?"
-                ),
-                hx_disabled_elt="this",
-                hx_post=flask.url_for(
-                    "suggestion_release", suggestion_id=suggestion.id
-                ),
-                hx_swap="outerHTML",
-                hx_target="closest tr",
-                title="Release claim",
-                type="button",
-            )[htpy.i(".bi-person-dash")],
-        ],
+        htpy.td(".d-none.d-lg-table-cell")[status_badge],
+        htpy.td(".d-none.d-lg-table-cell")[channel_badges],
+        htpy.td(".d-none.d-lg-table-cell")[title_link],
+        htpy.td(".d-none.d-lg-table-cell.text-nowrap")[kind_label],
+        htpy.td(".d-none.d-lg-table-cell.text-nowrap")[suggested_by],
+        htpy.td(".d-none.d-lg-table-cell.text-nowrap")[suggested_at],
+        htpy.td(".d-none.d-lg-table-cell.text-nowrap")[claimed_by],
     ]
 
 

@@ -411,9 +411,9 @@ def suggestions_index(
                         htpy.thead[
                             htpy.tr(".text-center")[
                                 htpy.th,
-                                htpy.th(".d-table-cell.d-md-none")["Suggestion"],
+                                htpy.th(".d-table-cell.d-lg-none")["Suggestion"],
                                 [
-                                    htpy.th(".d-none.d-md-table-cell.text-nowrap")[
+                                    htpy.th(".d-none.d-lg-table-cell.text-nowrap")[
                                         label
                                     ]
                                     for label in (

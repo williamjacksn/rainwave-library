@@ -23,16 +23,13 @@ from .content import (
 from .files import _suggestion_files_card
 from .release import _suggestion_schedule_release_modal
 from .summary import (
+    _suggestion_date,
+    _suggestion_detail_item,
     _suggestion_edit_form,
     _suggestion_quick_actions,
     _suggestion_status_badge,
     _suggestion_user_identity,
-    _suggestion_value,
 )
-
-
-def _suggestion_date(timestamp: str | None) -> htpy.Node:
-    return _suggestion_value(timestamp[:10] if timestamp else None)
 
 
 def suggestion_page(
@@ -177,15 +174,6 @@ def suggestion_page(
         is_staff and htpy.div("#audio"),
     ]
     return str(_base(content))
-
-
-def _suggestion_detail_item(title: str, content: htpy.Node) -> htpy.Element:
-    return htpy.div(".col-auto")[
-        htpy.div(".border-bottom.fw-bold.small.text-body-secondary.text-uppercase")[
-            title
-        ],
-        content,
-    ]
 
 
 def suggestion_detail_row(
