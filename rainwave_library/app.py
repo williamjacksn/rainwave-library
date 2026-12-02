@@ -496,12 +496,53 @@ def albums() -> str:
     return rainwave_library.components.albums_index()
 
 
-@app.route("/albums/<int:album_id>", methods=["GET"])
+def _album_tag_update(
+    songs: list[rainwave_library.models.rainwave.Song], tag: str, value: str
+) -> tuple[str, str]:
+    label = rainwave_library.models.mp3.ID3_TAG_LABELS.get(tag)
+    if label is None:
+        return "alert-danger", "Choose a valid ID3 tag."
+    if not value and tag in {"album", "title", "artist"}:
+        return "alert-danger", f"{label} requires a value."
+    if not songs:
+        return "alert-warning", "This album has no verified songs to update."
+
+    updated = 0
+    for song in songs:
+        try:
+            rainwave_library.models.mp3.id3_tag_values_set(song.filename, tag, value)
+            updated += 1
+        except OSError, ValueError:
+            app.logger.exception(
+                "Could not update %s for song file %s", tag, song.filename
+            )
+
+    total = len(songs)
+    message = (
+        f"Updated {label} on {updated} of {total} song{'' if total == 1 else 's'}."
+    )
+    if updated < total:
+        return (
+            "alert-warning" if updated else "alert-danger",
+            f"{message} See the application log for the files that failed.",
+        )
+    return "alert-success", f"{message} Library details refresh after the next scan."
+
+
+@app.route("/albums/<int:album_id>", methods=["GET", "POST"])
 @secure
-def albums_detail(album_id: int) -> str:
+def albums_detail(album_id: int) -> werkzeug.Response | str:
     db = app.config["RAINWAVE_DATABASE"]
     album = rainwave_library.models.rainwave.get_album(db, album_id)
+    if album is None:
+        flask.abort(404)
     songs_ = rainwave_library.models.rainwave.get_album_songs(db, album_id)
+    if flask.request.method == "POST":
+        category, message = _album_tag_update(
+            songs_, flask.request.form["tag"], flask.request.form["value"].strip()
+        )
+        flask.flash(message, category)
+        return flask.redirect(flask.url_for("albums_detail", album_id=album_id))
     return rainwave_library.components.albums_detail(album, songs_)
 
 

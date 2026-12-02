@@ -3,6 +3,7 @@ import htpy
 import markupsafe
 
 import rainwave_library.versions as v
+from rainwave_library.models.mp3 import ID3_TAG_LABELS
 
 _cdn = "https://cdn.jsdelivr.net/npm"
 
@@ -10,6 +11,27 @@ _cdn = "https://cdn.jsdelivr.net/npm"
 def _back_button(href: str, label: str) -> htpy.Renderable:
     return htpy.div(".col-auto.me-auto")[
         htpy.a(".btn.btn-primary", href=href)[htpy.i(".bi-caret-left-fill"), " ", label]
+    ]
+
+
+def _bulk_tag_fields(id_prefix: str, value_label: str) -> htpy.Element:
+    return htpy.div(".align-items-end.g-2.row")[
+        htpy.div(".col-sm-4")[
+            htpy.label(".form-label", for_=id_prefix)["Tag"],
+            htpy.select(f"#{id_prefix}.form-select", name="tag")[
+                [
+                    htpy.option(value=name)[label]
+                    for name, label in ID3_TAG_LABELS.items()
+                ]
+            ],
+        ],
+        htpy.div(".col")[
+            htpy.label(".form-label", for_=f"{id_prefix}-value")[value_label],
+            htpy.input(f"#{id_prefix}-value.form-control", name="value", type="text"),
+        ],
+        htpy.div(".col-sm-auto")[
+            htpy.button(".btn.btn-primary", type="submit")["Apply to all"]
+        ],
     ]
 
 

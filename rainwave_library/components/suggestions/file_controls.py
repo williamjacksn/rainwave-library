@@ -14,6 +14,8 @@ from rainwave_library.models.suggestions import (
     SuggestionFileReview,
 )
 
+from ..common import _bulk_tag_fields
+
 
 def _suggestion_tag_values(values: tuple[str, ...]) -> htpy.Node:
     if not values:
@@ -194,31 +196,7 @@ def _suggestion_bulk_tag_form(suggestion_id: str) -> htpy.Element:
     )[
         htpy.input(name="scope", type="hidden", value="all"),
         htpy.div(".fw-semibold.mb-2")["Edit one tag for all MP3 files"],
-        htpy.div(".align-items-end.g-2.row")[
-            htpy.div(".col-sm-4")[
-                htpy.label(".form-label", for_="suggestion-bulk-tag")["Tag"],
-                htpy.select(
-                    "#suggestion-bulk-tag.form-select",
-                    name="tag",
-                )[
-                    [
-                        htpy.option(value=tag_name)[label]
-                        for tag_name, label in ID3_TAG_LABELS.items()
-                    ]
-                ],
-            ],
-            htpy.div(".col")[
-                htpy.label(".form-label", for_="suggestion-bulk-tag-value")[
-                    "Value (leave blank to remove tag)"
-                ],
-                htpy.input(
-                    "#suggestion-bulk-tag-value.form-control", name="value", type="text"
-                ),
-            ],
-            htpy.div(".col-sm-auto")[
-                htpy.button(".btn.btn-primary", type="submit")["Apply to all"]
-            ],
-        ],
+        _bulk_tag_fields("suggestion-bulk-tag", "Value (leave blank to remove tag)"),
     ]
 
 

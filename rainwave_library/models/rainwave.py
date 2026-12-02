@@ -777,7 +777,7 @@ def song_channel_change(
     return destination
 
 
-def get_album(db: fort.PostgresDatabase, album_id: int) -> Album:
+def get_album(db: fort.PostgresDatabase, album_id: int) -> Album | None:
     sql = """
         select album_id, album_name
         from r4_albums
@@ -785,6 +785,8 @@ def get_album(db: fort.PostgresDatabase, album_id: int) -> Album:
     """
     params = {"album_id": album_id}
     row = db.q_one(sql, params)
+    if not row:
+        return None
     return Album(cast(AlbumDict, cast(object, row)))
 
 

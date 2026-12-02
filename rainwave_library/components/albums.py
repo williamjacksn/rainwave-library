@@ -6,7 +6,7 @@ from rainwave_library.models.rainwave import (
     Song,
 )
 
-from .common import _back_button, _base, _user_menu
+from .common import _back_button, _base, _bulk_tag_fields, _user_menu
 
 
 def albums_detail(album: Album, songs: list[Song]) -> str:
@@ -26,6 +26,28 @@ def albums_detail(album: Album, songs: list[Song]) -> str:
         htpy.div(".pt-3.row")[
             htpy.div(".col")[
                 htpy.h4["Songs"],
+                [
+                    htpy.div(f".alert.{category}", role="alert")[message]
+                    for category, message in flask.get_flashed_messages(
+                        with_categories=True
+                    )
+                ],
+                songs
+                and htpy.form(
+                    ".border.mb-3.p-3.rounded",
+                    method="post",
+                    onsubmit=(
+                        "return window.confirm('Apply this tag to every song "
+                        "in this album?')"
+                    ),
+                )[
+                    htpy.div(".fw-semibold.mb-2")["Edit one tag for all songs"],
+                    _bulk_tag_fields("album-bulk-tag", "Value"),
+                    htpy.div(".form-text")[
+                        "Album, Title, and Artist require a value. "
+                        "Leave the value blank to remove an optional tag."
+                    ],
+                ],
                 htpy.table(".align-middle.table.table-bordered.table-sm.table-striped")[
                     Song.thead, htpy.tbody[(s.tr for s in songs)]
                 ],
