@@ -26,7 +26,6 @@ from .release import (
     _suggestion_schedule_release_modal,
 )
 from .summary import (
-    _suggestion_detail_table,
     _suggestion_edit_form,
     _suggestion_preview_actions,
     _suggestion_status_badge,
@@ -60,32 +59,34 @@ def suggestion_page(
         if suggestion.channel_ids
         else htpy.span(".text-secondary")["—"]
     )
-    summary = _suggestion_detail_table(
-        [
-            ("Suggestion ID", htpy.code[suggestion.id]),
-            ("Status", _suggestion_status_badge(suggestion.status)),
-            (
-                "Suggestion type",
-                Suggestion.kind_labels.get(suggestion.kind, suggestion.kind),
+    summary = htpy.div(".g-3.row")[
+        _suggestion_detail_item("Suggestion ID", htpy.code[suggestion.id]),
+        _suggestion_detail_item(
+            "Suggestion type",
+            Suggestion.kind_labels.get(suggestion.kind, suggestion.kind),
+        ),
+        _suggestion_detail_item("Channels", channel_badges),
+        _suggestion_detail_item("Status", _suggestion_status_badge(suggestion.status)),
+        _suggestion_detail_item(
+            "Suggested by",
+            _suggestion_user_identity(
+                suggestion.requester_name, suggestion.requester_avatar_url
             ),
-            ("Channels", channel_badges),
-            (
-                "Suggested by",
-                _suggestion_user_identity(
-                    suggestion.requester_name, suggestion.requester_avatar_url
-                ),
+        ),
+        _suggestion_detail_item(
+            "Suggested at", _suggestion_date(suggestion.requested_at)
+        ),
+        _suggestion_detail_item(
+            "Claimed by",
+            _suggestion_user_identity(
+                suggestion.claimed_by_name, suggestion.claimed_by_avatar_url
             ),
-            ("Suggested at", _suggestion_date(suggestion.requested_at)),
-            (
-                "Claimed by",
-                _suggestion_user_identity(
-                    suggestion.claimed_by_name, suggestion.claimed_by_avatar_url
-                ),
-            ),
-            ("Claimed at", _suggestion_date(suggestion.claimed_at)),
-            ("Resolved at", _suggestion_date(suggestion.resolved_at)),
-        ]
-    )
+        ),
+        _suggestion_detail_item("Claimed at", _suggestion_date(suggestion.claimed_at)),
+        _suggestion_detail_item(
+            "Completed at", _suggestion_date(suggestion.resolved_at)
+        ),
+    ]
     content = [
         htpy.div(".g-1.pt-3.row")[
             _back_button(flask.url_for("suggestions"), "Music suggestions"),
