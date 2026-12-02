@@ -35,6 +35,10 @@ from .summary import (
 )
 
 
+def _suggestion_date(timestamp: str | None) -> htpy.Node:
+    return _suggestion_value(timestamp[:10] if timestamp else None)
+
+
 def suggestion_page(
     suggestion: SuggestionDetail,
     staged_files: tuple[tuple[str, int], ...] = (),
@@ -46,7 +50,12 @@ def suggestion_page(
 ) -> str:
     channel_badges: htpy.Node = (
         htpy.fragment[
-            [channel_badge(channel_id) for channel_id in suggestion.channel_ids]
+            [
+                channel_badge(
+                    channel_id, primary=channel_id == suggestion.primary_channel_id
+                )
+                for channel_id in suggestion.channel_ids
+            ]
         ]
         if suggestion.channel_ids
         else htpy.span(".text-secondary")["—"]
@@ -60,7 +69,21 @@ def suggestion_page(
                 Suggestion.kind_labels.get(suggestion.kind, suggestion.kind),
             ),
             ("Channels", channel_badges),
-            ("Suggested by", _suggestion_value(suggestion.requester_name)),
+            (
+                "Suggested by",
+                _suggestion_user_identity(
+                    suggestion.requester_name, suggestion.requester_avatar_url
+                ),
+            ),
+            ("Suggested at", _suggestion_date(suggestion.requested_at)),
+            (
+                "Claimed by",
+                _suggestion_user_identity(
+                    suggestion.claimed_by_name, suggestion.claimed_by_avatar_url
+                ),
+            ),
+            ("Claimed at", _suggestion_date(suggestion.claimed_at)),
+            ("Resolved at", _suggestion_date(suggestion.resolved_at)),
         ]
     )
     content = [
@@ -79,6 +102,7 @@ def suggestion_page(
                     ),
                     htpy.div("#suggestion-summary-card-body.card-body.collapse.show")[
                         summary,
+                        _suggestion_description_block(suggestion, editable=False),
                         htpy.div(".d-flex.justify-content-start.mt-3")[
                             _suggestion_schedule_release_button()
                         ],
@@ -219,11 +243,7 @@ def suggestion_detail_row(
                             ),
                             _suggestion_detail_item(
                                 "Suggested at",
-                                _suggestion_value(
-                                    suggestion.requested_at[:10]
-                                    if suggestion.requested_at is not None
-                                    else None
-                                ),
+                                _suggestion_date(suggestion.requested_at),
                             ),
                             _suggestion_detail_item(
                                 "Claimed by",
@@ -234,19 +254,11 @@ def suggestion_detail_row(
                             ),
                             _suggestion_detail_item(
                                 "Claimed at",
-                                _suggestion_value(
-                                    suggestion.claimed_at[:10]
-                                    if suggestion.claimed_at is not None
-                                    else None
-                                ),
+                                _suggestion_date(suggestion.claimed_at),
                             ),
                             _suggestion_detail_item(
                                 "Completed at",
-                                _suggestion_value(
-                                    suggestion.resolved_at[:10]
-                                    if suggestion.resolved_at is not None
-                                    else None
-                                ),
+                                _suggestion_date(suggestion.resolved_at),
                             ),
                         ],
                         _suggestion_description_block(

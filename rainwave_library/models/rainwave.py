@@ -77,7 +77,7 @@ class ChannelRootFolder(enum.StrEnum):
     CHILL_ONLY = ("chill-only", "Chill")
 
 
-def channel_badge(channel_id: int) -> htpy.Element:
+def channel_badge(channel_id: int, *, primary: bool = False) -> htpy.Element:
     channel_colors = {
         1: ("#1f95e5", "#fff"),
         2: ("#de641b", "#fff"),
@@ -91,7 +91,7 @@ def channel_badge(channel_id: int) -> htpy.Element:
         style=(
             f"background-color: {colors[0]}; color: {colors[1]}" if colors else None
         ),
-    )[channels.get(channel_id, str(channel_id))]
+    )[channels.get(channel_id, str(channel_id)), primary and " (primary)"]
 
 
 def connection_get(dsn: str) -> fort.PostgresDatabase:
