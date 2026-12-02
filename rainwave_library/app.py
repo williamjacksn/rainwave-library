@@ -204,16 +204,19 @@ def _suggestion_accepted_announce(
     commenter_discord_id: str | None = None,
 ) -> None:
     channel_name = _suggestion_channel_name(suggestion)
+    kind_label = rainwave_library.models.suggestions.Suggestion.kind_labels[
+        suggestion.kind
+    ].lower()
     if suggestion.requester_discord_id:
         content = (
-            f"<@{suggestion.requester_discord_id}> your suggestion "
+            f"<@{suggestion.requester_discord_id}> your {kind_label} suggestion "
             f"**{suggestion.title}** for the {channel_name} channel was accepted."
         )
         mentioned_user_ids = (suggestion.requester_discord_id,)
     else:
         content = (
-            f"The suggestion **{suggestion.title}** for the {channel_name} channel "
-            "was accepted."
+            f"The {kind_label} suggestion **{suggestion.title}** "
+            f"for the {channel_name} channel was accepted."
         )
         mentioned_user_ids = ()
 
@@ -242,16 +245,19 @@ def _suggestion_declined_announce(
     commenter_discord_id: str | None = None,
 ) -> None:
     channel_name = _suggestion_channel_name(suggestion)
+    kind_label = rainwave_library.models.suggestions.Suggestion.kind_labels[
+        suggestion.kind
+    ].lower()
     if suggestion.requester_discord_id:
         content = (
-            f"<@{suggestion.requester_discord_id}> your suggestion "
+            f"<@{suggestion.requester_discord_id}> your {kind_label} suggestion "
             f"**{suggestion.title}** for the {channel_name} channel was declined."
         )
         mentioned_user_ids = (suggestion.requester_discord_id,)
     else:
         content = (
-            f"The suggestion **{suggestion.title}** for the {channel_name} channel "
-            "was declined."
+            f"The {kind_label} suggestion **{suggestion.title}** "
+            f"for the {channel_name} channel was declined."
         )
         mentioned_user_ids = ()
 
