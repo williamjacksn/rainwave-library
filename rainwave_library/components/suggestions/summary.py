@@ -20,7 +20,6 @@ def _suggestion_status_badge(status: str) -> htpy.Element:
         "accepted": "text-bg-info",
         "completed": "text-bg-success",
         "declined": "text-bg-danger",
-        "withdrawn": "text-bg-secondary",
     }
     return htpy.span(f".badge.{status_classes.get(status, 'text-bg-light')}")[
         status.title()

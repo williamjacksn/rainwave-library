@@ -3012,46 +3012,6 @@ def suggestion_title(suggestion_id: str) -> werkzeug.Response | str:
     )
 
 
-@app.route("/suggestions/<suggestion_id>/withdraw", methods=["POST"])
-@signed_in
-def suggestion_withdraw(suggestion_id: str) -> str:
-    requester_discord_id = str(flask.g.discord_id or "")
-    storage_cnx_ = rainwave_library.models.storage.connection_get(
-        app.config["STORAGE_CNX"]
-    )
-    try:
-        suggestion = rainwave_library.models.suggestions.suggestion_get(
-            storage_cnx_, suggestion_id
-        )
-        if suggestion is None:
-            flask.abort(404)
-        if (
-            not requester_discord_id
-            or suggestion.requester_discord_id != requester_discord_id
-        ):
-            flask.abort(403)
-        if suggestion.status != "new":
-            flask.abort(409, "Only new suggestions can be withdrawn.")
-
-        withdrawn = rainwave_library.models.suggestions.suggestion_withdraw(
-            storage_cnx_,
-            suggestion_id,
-            requester_discord_id=requester_discord_id,
-            actor_name=flask.g.discord_display_name,
-        )
-        suggestion = rainwave_library.models.suggestions.suggestion_get(
-            storage_cnx_, suggestion_id
-        )
-    finally:
-        storage_cnx_.close()
-
-    if suggestion is None:
-        flask.abort(404)
-    if not withdrawn:
-        flask.abort(409, "This suggestion is no longer available to withdraw.")
-    return rainwave_library.components.suggestion_row(suggestion)
-
-
 def _suggestion_action_response(
     suggestion: rainwave_library.models.suggestions.SuggestionDetail | None,
     *,

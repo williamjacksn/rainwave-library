@@ -6,7 +6,6 @@ skinparam state {
 
 state Draft <<WhiteFont>> #6c757d
 state New <<WhiteFont>> #0d6efd
-state Withdrawn <<WhiteFont>> #6c757d
 state Claimed #ffc107
 state Declined <<WhiteFont>> #dc3545
 state Accepted #0dcaf0
@@ -19,7 +18,6 @@ Draft -[#blue,bold]> New : Publish
 Draft -[#blue,bold]> [*] : Delete
 
 New -[#blue,bold]-> Draft : Unpublish
-New -[#blue,bold]> Withdrawn : Withdraw
 New -[#red,bold]-> Claimed : Claim
 
 Claimed -[#red,bold]> New : Release
@@ -33,9 +31,6 @@ Draft : Can be edited by owner
 New : Can be edited by owner
 New : Can be claimed by staff
 New : Counts against limits
-Withdrawn : Visible to anyone
-Withdrawn : Cannot be claimed
-Withdrawn : Does not count against limits
 Claimed : Assigned to a member of staff
 Claimed: Counts against limits
 Accepted : Not in the library yet

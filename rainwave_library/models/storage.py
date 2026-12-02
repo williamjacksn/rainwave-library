@@ -2462,7 +2462,12 @@ def _migration_18(con: sqlite3.Connection) -> None:
         drop table _migration_18_suggestions;
         """
     )
+    _migrate_saved_status_filter(con, "uploaded", "completed")
 
+
+def _migrate_saved_status_filter(
+    con: sqlite3.Connection, old_status: str, new_status: str
+) -> None:
     rows = con.execute(
         """
         select discord_id, value
@@ -2479,12 +2484,13 @@ def _migration_18(con: sqlite3.Connection) -> None:
         if not isinstance(filters, dict) or not isinstance(filters.get("status"), list):
             continue
         statuses = filters["status"]
-        migrated_statuses = [
-            "completed" if status == "uploaded" else status for status in statuses
-        ]
-        if migrated_statuses == statuses:
+        if old_status not in statuses:
             continue
-        filters["status"] = migrated_statuses
+        filters["status"] = [
+            new_status if status == old_status else status
+            for status in statuses
+            if status != old_status or new_status not in statuses
+        ]
         con.execute(
             """
             update user_settings
@@ -2781,6 +2787,33 @@ def _migration_21(con: sqlite3.Connection) -> None:
     )
 
 
+def _migration_22(con: sqlite3.Connection) -> None:
+    con.executescript(
+        """
+        update suggestions set status = 'draft', resolved_at = null
+        where status = 'withdrawn';
+
+        drop index suggestions_status_idx;
+        alter table suggestions rename column status to previous_status;
+        alter table suggestions add column status text not null default 'new'
+            check (
+                status in (
+                    'draft', 'new', 'claimed', 'accepted', 'completed', 'declined'
+                )
+            );
+        update suggestions set status = previous_status;
+        alter table suggestions drop column previous_status;
+        create index suggestions_status_idx on suggestions (status, requested_at);
+
+        update suggestion_activity set old_value = 'draft'
+        where activity_type = 'updated-status' and old_value = 'withdrawn';
+        update suggestion_activity set new_value = 'draft'
+        where activity_type = 'updated-status' and new_value = 'withdrawn';
+        """
+    )
+    _migrate_saved_status_filter(con, "withdrawn", "draft")
+
+
 MIGRATIONS = (
     _migration_1,
     _migration_2,
@@ -2803,6 +2836,7 @@ MIGRATIONS = (
     _migration_19,
     _migration_20,
     _migration_21,
+    _migration_22,
 )
 
 
