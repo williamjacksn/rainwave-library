@@ -91,14 +91,16 @@ def suggestion_page(
             _back_button(flask.url_for("suggestions"), "Music suggestions"),
             _user_menu(),
         ],
-        htpy.div(".pt-3.row")[htpy.div(".col")[htpy.h1["Suggestion details"]]],
+        htpy.div(".pt-3.row")[
+            htpy.div(".col")[htpy.h1(".text-break")[suggestion.title]]
+        ],
         htpy.div(".pt-3.row")[
             htpy.div(".col")[
                 htpy.div(".card")[
                     _collapsible_card_header(
                         "suggestion-summary-card-body",
-                        suggestion.title,
-                        htpy.h5(".mb-0")[suggestion.title],
+                        "Suggestion details",
+                        htpy.h5(".mb-0")["Suggestion details"],
                     ),
                     htpy.div("#suggestion-summary-card-body.card-body.collapse.show")[
                         summary,
