@@ -69,6 +69,7 @@ from .tools import (
     get_ocremix_fetch,
     get_ocremix_start,
 )
+from .wrapped import wrapped_page
 
 __all__ = (
     "albums_detail",
@@ -139,4 +140,5 @@ __all__ = (
     "suggestions_rows",
     "user_settings_index",
     "welcome",
+    "wrapped_page",
 )

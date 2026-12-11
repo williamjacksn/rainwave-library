@@ -18,6 +18,7 @@ from rainwave_library.models.rainwave import ChannelRootFolder
 
 log = logging.getLogger(__name__)
 
+WRAPPED_SHOW_ON_HOME_KEY = "wrapped/show-on-home"
 USER_COLOR_MODE_SETTING_KEY = "color-mode"
 USER_COLOR_MODES = ("light", "dark")
 USER_COLOR_MODE_DEFAULT = "light"
@@ -2814,6 +2815,16 @@ def _migration_22(con: sqlite3.Connection) -> None:
     _migrate_saved_status_filter(con, "withdrawn", "draft")
 
 
+def _migration_23(con: sqlite3.Connection) -> None:
+    con.execute(
+        """
+        insert into settings (key, value) values (?, 'false')
+        on conflict (key) do nothing
+        """,
+        (WRAPPED_SHOW_ON_HOME_KEY,),
+    )
+
+
 MIGRATIONS = (
     _migration_1,
     _migration_2,
@@ -2837,6 +2848,7 @@ MIGRATIONS = (
     _migration_20,
     _migration_21,
     _migration_22,
+    _migration_23,
 )
 
 

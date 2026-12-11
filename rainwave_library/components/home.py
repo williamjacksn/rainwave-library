@@ -464,14 +464,23 @@ def library_browser(directory: LibraryBrowserDirectory) -> str:
     return str(_base(content))
 
 
-def welcome(role: str) -> str:
+def welcome(role: str, *, show_wrapped: bool = False) -> str:
     tools: list[tuple[str, str, str]] = [
         (
             "suggestions",
             "Music suggestions",
             "Browse music suggested for the Rainwave library",
-        )
+        ),
     ]
+    if show_wrapped:
+        tools.insert(
+            0,
+            (
+                "wrapped",
+                "Rainwave Wrapped",
+                "See your year in votes, requests, ratings, and music suggestions",
+            ),
+        )
     if role == "staff":
         tools.extend(
             [

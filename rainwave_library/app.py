@@ -250,7 +250,66 @@ def before_request() -> None:
 def index() -> werkzeug.Response | str:
     if "role" not in flask.session:
         return rainwave_library.components.sign_in()
-    return rainwave_library.components.welcome(flask.session.get("role", "member"))
+    with closing(
+        rainwave_library.models.storage.connection_get(app.config["STORAGE_CNX"])
+    ) as con:
+        setting = rainwave_library.models.storage.setting_get(
+            con, rainwave_library.models.storage.WRAPPED_SHOW_ON_HOME_KEY
+        )
+    return rainwave_library.components.welcome(
+        flask.session.get("role", "member"),
+        show_wrapped=(setting or "").strip().lower() == "true",
+    )
+
+
+@app.get("/wrapped", strict_slashes=False)
+@app.get("/wrapped/<year>", strict_slashes=False)
+def wrapped(year: str | None = None) -> werkzeug.Response:
+    today = dt.datetime.now(dt.UTC).date()
+    latest_year = rainwave_library.models.wrapped.latest_released_year(today)
+    released_years = range(rainwave_library.models.wrapped.FIRST_YEAR, latest_year + 1)
+    if year is None or year not in map(str, released_years):
+        return flask.redirect(
+            flask.url_for(
+                "wrapped", year=latest_year, account=flask.request.args.get("account")
+            )
+        )
+    return _wrapped_recap(int(year), today, latest_year)
+
+
+@signed_in
+def _wrapped_recap(year: int, today: dt.date, latest_year: int) -> flask.Response:
+    db = app.config["RAINWAVE_DATABASE"]
+    discord_id = str(flask.g.discord_id) if flask.g.discord_id else None
+    listeners = (
+        rainwave_library.models.wrapped.linked_listeners(db, discord_id)
+        if discord_id
+        else []
+    )
+    selected = listeners[0] if len(listeners) == 1 else None
+    if account := flask.request.args.get("account"):
+        selected = next((u for u in listeners if str(u["user_id"]) == account), None)
+        if selected is None:
+            flask.abort(404)
+    through = min(today, dt.date(year, 12, 31))
+    stats = (
+        rainwave_library.models.wrapped.listener_wrapped(db, selected, through)
+        if selected
+        else None
+    )
+    with closing(
+        rainwave_library.models.storage.connection_get(app.config["STORAGE_CNX"])
+    ) as con:
+        suggestions = rainwave_library.models.wrapped.suggestion_stats(
+            con, discord_id, through
+        )
+    response = flask.make_response(
+        rainwave_library.components.wrapped_page(
+            latest_year, through, listeners, selected, stats, suggestions
+        )
+    )
+    response.cache_control.no_store = True
+    return response
 
 
 @app.route("/new-music-power-hours", methods=["GET"])

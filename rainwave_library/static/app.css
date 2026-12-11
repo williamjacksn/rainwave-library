@@ -39,3 +39,98 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+
+.wrapped-page {
+    max-width: 72rem;
+}
+
+.wrapped-cover {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 1rem;
+    padding: clamp(1.25rem, 4vw, 3rem);
+    background: #182c3c;
+    color: #fff;
+}
+
+.wrapped-cover::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 0 38%;
+    background: repeating-radial-gradient(circle at 100% 70%, transparent 0 12px, #537181 13px 14px);
+    mask-image: linear-gradient(to right, transparent, #000);
+}
+
+.wrapped-cover h1 {
+    margin-bottom: .75rem;
+    font-size: clamp(2.25rem, 6vw, 4.5rem);
+    font-weight: 750;
+    line-height: 1;
+    letter-spacing: -.045em;
+}
+
+.wrapped-cover h1 span {
+    display: inline-block;
+    color: #ffa477;
+}
+
+.wrapped-totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 2.75rem;
+    margin: 1.75rem 0 0;
+}
+
+.wrapped-totals dt {
+    font-size: .875rem;
+    font-weight: 500;
+}
+
+.wrapped-totals dd {
+    margin: 0;
+    font-size: clamp(1.5rem, 4vw, 2.25rem);
+    font-weight: 650;
+    line-height: 1.2;
+}
+
+.wrapped-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 1rem;
+}
+
+.wrapped-card {
+    padding: 1.5rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .875rem;
+    background: var(--bs-tertiary-bg);
+    overflow-wrap: anywhere;
+}
+
+.wrapped-card h2 {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    margin-bottom: 1rem;
+    font-size: 1rem;
+}
+
+.wrapped-card h2 i {
+    color: var(--bs-emphasis-color);
+    border-bottom: 2px solid var(--rw-orange);
+}
+
+.wrapped-highlight {
+    margin-bottom: .75rem;
+    font-size: 1.5rem;
+    font-weight: 650;
+    line-height: 1.25;
+}
+
+.wrapped-highlight small {
+    font-size: .95rem;
+    font-weight: 400;
+    margin-top: .25rem;
+}

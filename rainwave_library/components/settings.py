@@ -43,7 +43,7 @@ def settings_index(
                         and htpy.div(f".alert.{result[0]}", role="alert")[result[1]],
                         htpy.p[
                             "Saving a key that already exists replaces its value. "
-                            "Application settings are loaded at startup."
+                            "Some settings take effect after the application restarts."
                         ],
                         htpy.form(
                             action=flask.url_for("settings"),

@@ -5,3 +5,4 @@ from . import power_hour as power_hour
 from . import rainwave as rainwave
 from . import storage as storage
 from . import suggestions as suggestions
+from . import wrapped as wrapped
