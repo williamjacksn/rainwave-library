@@ -232,6 +232,18 @@ def _highlights(stats: Wrapped, owner_name: str | None) -> list[htpy.Element]:
                 f"{dates} · {pronoun} voted or had a request fulfilled each day.",
             )
         )
+    if gem := stats["hidden_gem"]:
+        rating = gem["user_rating"]
+        site = round(gem["site_rating"], 2)
+        cards.append(
+            _card(
+                f"{possessive} hidden gem",
+                "gem",
+                _track(gem),
+                f"{pronoun} gave it {rating:g} stars, "
+                f"{rating - site:g} above Rainwave's current rating of {site:g}.",
+            )
+        )
     if stats["five_star_count"]:
         cards.append(
             _card(

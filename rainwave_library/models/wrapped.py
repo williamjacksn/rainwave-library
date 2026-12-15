@@ -137,6 +137,11 @@ class TrackHighlight(Track):
     ties: int
 
 
+class RatingHighlight(Track):
+    user_rating: float
+    site_rating: float
+
+
 class CategoryHighlight(TypedDict):
     names: list[str]
     value: int
@@ -159,6 +164,7 @@ class Wrapped(TypedDict):
     streak_days: int
     streak_start: dt.date | None
     streak_end: dt.date | None
+    hidden_gem: RatingHighlight | None
     five_star_count: int
     five_star_picks: list[Track]
 
@@ -298,6 +304,21 @@ def listener_wrapped(
             coalesce((select days from longest), 0) as streak_days,
             (select first_day from longest) as streak_start,
             (select last_day from longest) as streak_end,
+            (
+                select jsonb_build_object(
+                    'title', coalesce(s.song_title, 'Track #' || r.song_id),
+                    'album', a.album_name, 'user_rating', r.song_rating_user,
+                    'site_rating', s.song_rating
+                )
+                from ratings r join r4_songs s using (song_id)
+                left join r4_albums a using (album_id)
+                where s.song_verified and r.song_rating_user >= 4
+                    and s.song_rating_count >= 10 and s.song_rating > 0
+                    and r.song_rating_user - s.song_rating >= 1
+                order by r.song_rating_user - s.song_rating desc,
+                    r.song_rating_user desc, s.song_rating_count desc, r.song_id
+                limit 1
+            ) as hidden_gem,
             (select count(*) from ratings where song_rating_user = 5)
                 as five_star_count,
             coalesce((
