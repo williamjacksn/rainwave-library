@@ -430,7 +430,7 @@ def _sharing(
         title = "Make your Wrapped private"
         confirmation = (
             "All your Rainwave Wrapped pages will become private. "
-            "You can share them again at any time. Do you want to continue?"
+            "You can make them public again at any time. Do you want to continue?"
         )
         content = [
             htpy.button(
@@ -463,8 +463,8 @@ def _sharing(
             ],
         ]
     else:
-        label = "Share"
-        title = "Share your Wrapped"
+        label = "Make public"
+        title = "Make your Wrapped public"
         confirmation = (
             "All your past and future Rainwave Wrapped pages will be public. "
             "You can make them private again at any time. Do you want to continue?"
@@ -477,7 +477,12 @@ def _sharing(
             type="button",
             data_bs_toggle="modal",
             data_bs_target="#wrapped-visibility",
-        )[htpy.i(".bi-lock.me-1" if public_url else ".bi-share.me-1"), label],
+        )[
+            htpy.i(
+                ".bi-lock.me-1" if public_url else ".bi-unlock.me-1", aria_hidden="true"
+            ),
+            label,
+        ],
         htpy.div(
             "#wrapped-visibility.modal.fade",
             tabindex="-1",
