@@ -1,4 +1,5 @@
 import datetime as dt
+from urllib.parse import urljoin
 
 import flask
 import htpy
@@ -516,6 +517,51 @@ def _sharing(
     ]
 
 
+def _preview_metadata(
+    title: str,
+    public_url: str,
+    avatar_url: str | None,
+    stats: Wrapped,
+    suggestions: SuggestionStats,
+) -> htpy.Node:
+    counts = (
+        (stats["votes"], "vote", "votes"),
+        (stats["requests"], "fulfilled request", "fulfilled requests"),
+        (stats["ratings"], "song rated", "songs rated"),
+        (suggestions.submitted, "music suggestion", "music suggestions"),
+    )
+    description = (
+        " · ".join(_count(n, singular, plural) for n, singular, plural in counts if n)
+        or "A year of video game music on Rainwave."
+    )
+    if avatar_url:
+        image = avatar_url
+        if image.startswith("https://cdn.discordapp.com/") and "?" not in image:
+            image += "?size=512"
+        image_alt = "Listener's Discord avatar"
+    else:
+        image = urljoin(public_url, flask.url_for("static", filename="wrapped.png"))
+        image_alt = "Orange Rainwave boombox on a navy background"
+
+    return [
+        htpy.link(rel="canonical", href=public_url),
+        htpy.meta(name="description", content=description),
+        htpy.meta(name="theme-color", content="#ff7733"),
+        htpy.meta(property="og:site_name", content="Rainwave Library"),
+        htpy.meta(property="og:type", content="website"),
+        htpy.meta(property="og:url", content=public_url),
+        htpy.meta(property="og:title", content=title),
+        htpy.meta(property="og:description", content=description),
+        htpy.meta(property="og:image", content=image),
+        htpy.meta(property="og:image:alt", content=image_alt),
+        htpy.meta(name="twitter:card", content="summary"),
+        htpy.meta(name="twitter:title", content=title),
+        htpy.meta(name="twitter:description", content=description),
+        htpy.meta(name="twitter:image", content=image),
+        htpy.meta(name="twitter:image:alt", content=image_alt),
+    ]
+
+
 def wrapped_page(
     latest_year: int,
     through: dt.date,
@@ -548,7 +594,16 @@ def wrapped_page(
     totals = []
     cards = []
     owner_name = None if is_owner else display_name
+    title = None
+    preview = None
     if stats is not None:
+        if public_url:
+            title = f"Rainwave Wrapped {year}"
+            if display_name:
+                title = f"{display_name}'s {title}"
+            preview = _preview_metadata(
+                title, public_url, avatar_url, stats, suggestions
+            )
         totals.extend(
             (
                 ("Votes cast", stats["votes"]),
@@ -600,6 +655,8 @@ def wrapped_page(
                 controls,
                 notice and htpy.p[notice],
                 cards and htpy.div(".wrapped-grid")[cards],
-            ]
+            ],
+            title=title,
+            extra_head=preview,
         )
     )

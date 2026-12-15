@@ -398,10 +398,10 @@ def wrapped_profile(user_id: str, year: str | None = None) -> werkzeug.Response:
         if "wrapped_csrf" not in flask.session:
             flask.session["wrapped_csrf"] = secrets.token_urlsafe()
         share_token = flask.session["wrapped_csrf"]
-        if public:
-            public_url = external_url_for(
-                "wrapped_profile", user_id=listener_id, year=recap_year
-            )
+    if public:
+        public_url = external_url_for(
+            "wrapped_profile", user_id=listener_id, year=recap_year
+        )
 
     stats = rainwave_library.models.wrapped.listener_wrapped(db, listener_id, through)
     return _wrapped_response(

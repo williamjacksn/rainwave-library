@@ -35,14 +35,21 @@ def _bulk_tag_fields(id_prefix: str, value_label: str) -> htpy.Element:
     ]
 
 
-def _base(content: htpy.Node, *, body_class: str | None = None) -> htpy.Renderable:
+def _base(
+    content: htpy.Node,
+    *,
+    body_class: str | None = None,
+    title: str | None = None,
+    extra_head: htpy.Node = None,
+) -> htpy.Renderable:
     return htpy.html(
         data_bs_theme=getattr(flask.g, "color_mode", "light"),
         lang="en",
     )[
         htpy.head[
-            htpy.title["Rainwave Library"],
+            htpy.title[title or "Rainwave Library"],
             htpy.meta(content="width=device-width, initial-scale=1", name="viewport"),
+            extra_head,
             _favicon(),
             _bs_stylesheet(),
             _bi_stylesheet(),
