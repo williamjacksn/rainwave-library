@@ -2825,6 +2825,17 @@ def _migration_23(con: sqlite3.Connection) -> None:
     )
 
 
+def _migration_24(con: sqlite3.Connection) -> None:
+    con.execute(
+        """
+        create table wrapped_public_profiles (
+            rainwave_user_id integer primary key,
+            discord_id text not null
+        )
+        """
+    )
+
+
 MIGRATIONS = (
     _migration_1,
     _migration_2,
@@ -2849,6 +2860,7 @@ MIGRATIONS = (
     _migration_21,
     _migration_22,
     _migration_23,
+    _migration_24,
 )
 
 

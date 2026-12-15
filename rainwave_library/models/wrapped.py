@@ -13,6 +13,42 @@ def latest_released_year(today: dt.date) -> int:
     return today.year if today.month == 12 else today.year - 1
 
 
+def profile_is_public(con: sqlite3.Connection, user_id: int, discord_id: str) -> bool:
+    # Sharing belongs to this account link, even if the listener is later reassigned.
+    row = con.execute(
+        """
+        select 1 from wrapped_public_profiles
+        where rainwave_user_id = ? and discord_id = ?
+        """,
+        (user_id, discord_id),
+    ).fetchone()
+    return row is not None
+
+
+def set_profile_public(
+    con: sqlite3.Connection, user_id: int, discord_id: str, *, public: bool
+) -> None:
+    with con:
+        if public:
+            con.execute(
+                """
+                insert into wrapped_public_profiles (rainwave_user_id, discord_id)
+                values (?, ?)
+                on conflict (rainwave_user_id) do update set
+                    discord_id = excluded.discord_id
+                """,
+                (user_id, discord_id),
+            )
+        else:
+            con.execute(
+                """
+                delete from wrapped_public_profiles
+                where rainwave_user_id = ? and discord_id = ?
+                """,
+                (user_id, discord_id),
+            )
+
+
 @dataclass(frozen=True)
 class SuggestionStats:
     by_kind: dict[str, int]
@@ -136,12 +172,22 @@ def linked_listeners(
     return cast(list[LinkedListener], cast(object, rows))
 
 
+def profile_owner(db: fort.PostgresDatabase, user_id: int) -> str | None:
+    return db.q_val(
+        """
+        select discord_user_id from phpbb_users
+        where user_id = %(user_id)s and user_id > 1 and user_type <> 2
+        """,
+        {"user_id": user_id},
+    )
+
+
 def listener_wrapped(
-    db: fort.PostgresDatabase, listener: LinkedListener, through: dt.date
+    db: fort.PostgresDatabase, user_id: int, through: dt.date
 ) -> Wrapped:
     next_day = through + dt.timedelta(days=1)
     params = {
-        "user_id": listener["user_id"],
+        "user_id": user_id,
         "start": int(dt.datetime(through.year, 1, 1, tzinfo=dt.UTC).timestamp()),
         "end": int(dt.datetime.combine(next_day, dt.time(), dt.UTC).timestamp()),
     }

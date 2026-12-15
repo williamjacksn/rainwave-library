@@ -226,7 +226,8 @@ def secure(f: typing.Callable) -> typing.Callable:
 def before_request() -> None:
     app.logger.debug(f"{flask.request.method} {flask.request.path}")
     for k, v in flask.request.values.lists():
-        app.logger.debug(f"{k}: {v}")
+        if k != "csrf_token":
+            app.logger.debug(f"{k}: {v}")
     flask.session.permanent = True
     flask.g.discord_id = flask.session.get("discord_id")
     flask.g.discord_username = flask.session.get("discord_username")
@@ -262,54 +263,162 @@ def index() -> werkzeug.Response | str:
     )
 
 
-@app.get("/wrapped", strict_slashes=False)
-@app.get("/wrapped/<year>", strict_slashes=False)
-def wrapped(year: str | None = None) -> werkzeug.Response:
+def _wrapped_viewer_listeners() -> list[rainwave_library.models.wrapped.LinkedListener]:
+    if "role" not in flask.session or not flask.g.discord_id:
+        return []
+    return rainwave_library.models.wrapped.linked_listeners(
+        app.config["RAINWAVE_DATABASE"], str(flask.g.discord_id)
+    )
+
+
+@app.route("/wrapped", methods=["GET", "POST"], strict_slashes=False)
+@signed_in
+def wrapped() -> werkzeug.Response:
     today = dt.datetime.now(dt.UTC).date()
     latest_year = rainwave_library.models.wrapped.latest_released_year(today)
-    released_years = range(rainwave_library.models.wrapped.FIRST_YEAR, latest_year + 1)
-    if year is None or year not in map(str, released_years):
+    discord_id = str(flask.g.discord_id or "")
+    listeners = _wrapped_viewer_listeners()
+    if listeners:
         return flask.redirect(
             flask.url_for(
-                "wrapped", year=latest_year, account=flask.request.args.get("account")
+                "wrapped_profile", user_id=listeners[0]["user_id"], year=latest_year
             )
         )
-    return _wrapped_recap(int(year), today, latest_year)
 
-
-@signed_in
-def _wrapped_recap(year: int, today: dt.date, latest_year: int) -> flask.Response:
-    db = app.config["RAINWAVE_DATABASE"]
-    discord_id = str(flask.g.discord_id) if flask.g.discord_id else None
-    listeners = (
-        rainwave_library.models.wrapped.linked_listeners(db, discord_id)
-        if discord_id
-        else []
-    )
-    selected = listeners[0] if len(listeners) == 1 else None
-    if account := flask.request.args.get("account"):
-        selected = next((u for u in listeners if str(u["user_id"]) == account), None)
-        if selected is None:
-            flask.abort(404)
+    # Discord members without a Rainwave ID can still review their own suggestions.
+    year = flask.request.form.get("year", latest_year, type=int)
+    if not rainwave_library.models.wrapped.FIRST_YEAR <= year <= latest_year:
+        year = latest_year
     through = min(today, dt.date(year, 12, 31))
-    stats = (
-        rainwave_library.models.wrapped.listener_wrapped(db, selected, through)
-        if selected
-        else None
-    )
     with closing(
         rainwave_library.models.storage.connection_get(app.config["STORAGE_CNX"])
     ) as con:
         suggestions = rainwave_library.models.wrapped.suggestion_stats(
             con, discord_id, through
         )
-    response = flask.make_response(
+    return _wrapped_response(
         rainwave_library.components.wrapped_page(
-            latest_year, through, listeners, selected, stats, suggestions
+            latest_year,
+            through,
+            None,
+            suggestions,
+            display_name=flask.g.discord_display_name,
+            avatar_url=flask.g.discord_avatar_url,
+            is_owner=True,
         )
     )
+
+
+def _wrapped_response(page: str) -> flask.Response:
+    response = flask.make_response(page)
     response.cache_control.no_store = True
     return response
+
+
+def _wrapped_unavailable(year: int) -> flask.Response:
+    return _wrapped_response(
+        rainwave_library.components.wrapped_unavailable(
+            year, _wrapped_viewer_listeners()
+        )
+    )
+
+
+def _update_wrapped_visibility(
+    listener_id: int, owner_discord_id: str, year: int
+) -> werkzeug.Response:
+    token = flask.session.get("wrapped_csrf")
+    submitted = flask.request.form.get("csrf_token", "")
+    if not token or not secrets.compare_digest(token.encode(), submitted.encode()):
+        return _wrapped_unavailable(year)
+    visibility = flask.request.form.get("visibility")
+    if visibility not in ("public", "private"):
+        flask.abort(400)
+    with closing(
+        rainwave_library.models.storage.connection_get(app.config["STORAGE_CNX"])
+    ) as con:
+        rainwave_library.models.wrapped.set_profile_public(
+            con, listener_id, owner_discord_id, public=visibility == "public"
+        )
+    return flask.redirect(
+        flask.url_for("wrapped_profile", user_id=listener_id, year=year), 303
+    )
+
+
+@app.get("/wrapped/<user_id>", strict_slashes=False)
+@app.route("/wrapped/<user_id>/<year>", methods=["GET", "POST"], strict_slashes=False)
+def wrapped_profile(user_id: str, year: str | None = None) -> werkzeug.Response:
+    today = dt.datetime.now(dt.UTC).date()
+    latest_year = rainwave_library.models.wrapped.latest_released_year(today)
+    released_years = range(rainwave_library.models.wrapped.FIRST_YEAR, latest_year + 1)
+    recap_year = next((y for y in released_years if str(y) == year), None)
+    if not (user_id.isascii() and user_id.isdecimal() and len(user_id) <= 10):
+        return _wrapped_unavailable(recap_year or latest_year)
+    listener_id = int(user_id)
+    if recap_year is None:
+        return flask.redirect(
+            flask.url_for("wrapped_profile", user_id=listener_id, year=latest_year)
+        )
+
+    db = app.config["RAINWAVE_DATABASE"]
+    owner_discord_id = rainwave_library.models.wrapped.profile_owner(db, listener_id)
+    if not owner_discord_id:
+        return _wrapped_unavailable(recap_year)
+    viewer_discord_id = (
+        str(flask.g.discord_id or "") if "role" in flask.session else None
+    )
+    is_owner = owner_discord_id == viewer_discord_id
+    if flask.request.method == "POST":
+        if not is_owner:
+            return _wrapped_unavailable(recap_year)
+        return _update_wrapped_visibility(listener_id, owner_discord_id, recap_year)
+
+    through = min(today, dt.date(recap_year, 12, 31))
+    with closing(
+        rainwave_library.models.storage.connection_get(app.config["STORAGE_CNX"])
+    ) as con:
+        public = rainwave_library.models.wrapped.profile_is_public(
+            con, listener_id, owner_discord_id
+        )
+        if not is_owner and not public:
+            return _wrapped_unavailable(recap_year)
+        display_name = flask.g.discord_display_name if is_owner else None
+        avatar_url = flask.g.discord_avatar_url if is_owner else None
+        if not display_name or not avatar_url:
+            owner = rainwave_library.models.storage.user_get(con, owner_discord_id)
+            if owner:
+                display_name = display_name or owner.display_name
+                avatar_url = avatar_url or owner.avatar_url
+        suggestions = rainwave_library.models.wrapped.suggestion_stats(
+            con, owner_discord_id, through
+        )
+
+    share_token = None
+    public_url = None
+    if is_owner:
+        if "wrapped_csrf" not in flask.session:
+            flask.session["wrapped_csrf"] = secrets.token_urlsafe()
+        share_token = flask.session["wrapped_csrf"]
+        if public:
+            public_url = external_url_for(
+                "wrapped_profile", user_id=listener_id, year=recap_year
+            )
+
+    stats = rainwave_library.models.wrapped.listener_wrapped(db, listener_id, through)
+    return _wrapped_response(
+        rainwave_library.components.wrapped_page(
+            latest_year,
+            through,
+            stats,
+            suggestions,
+            user_id=listener_id,
+            display_name=display_name or f"Rainwave listener #{listener_id}",
+            avatar_url=avatar_url,
+            is_owner=is_owner,
+            viewer_listeners=_wrapped_viewer_listeners(),
+            share_token=share_token,
+            public_url=public_url,
+        )
+    )
 
 
 @app.route("/new-music-power-hours", methods=["GET"])

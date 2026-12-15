@@ -2,6 +2,7 @@ import datetime as dt
 
 import flask
 import htpy
+import markupsafe
 
 from rainwave_library.models.rainwave import channels
 from rainwave_library.models.suggestions import Suggestion
@@ -51,17 +52,21 @@ def _wait(seconds: float) -> str:
     return f"{mins}m {secs}s" if mins else f"{secs}s"
 
 
-def _highlights(stats: Wrapped) -> list[htpy.Element]:
+def _highlights(stats: Wrapped, owner_name: str | None) -> list[htpy.Element]:
+    subject = owner_name or "you"
+    possessive = f"{owner_name}'s" if owner_name else "Your"
+    pronoun = "They" if owner_name else "You"
+    determiner = "their" if owner_name else "your"
     cards = []
     tracks = stats["tracks"]
     if vote := tracks.get("vote"):
         n = vote["value"]
         cards.append(
             _card(
-                "The song you backed",
+                f"The song {subject} backed",
                 "music-note-beamed",
                 _track(vote),
-                f"You cast {_count(n, 'vote', 'votes')} for this song."
+                f"{pronoun} cast {_count(n, 'vote', 'votes')} for this song."
                 + _tie(vote["ties"]),
             )
         )
@@ -76,7 +81,9 @@ def _highlights(stats: Wrapped) -> list[htpy.Element]:
         known = sum(s["votes"] for s in stations)
         share = f"{top / known:.0%}"
         votes = (
-            "your votes" if known == stats["votes"] else "votes with a known station"
+            f"{determiner} votes"
+            if known == stats["votes"]
+            else "votes with a known station"
         )
         detail = f"{share} of {votes} went to {leaders[0]}."
         if len(leaders) > 1:
@@ -89,7 +96,9 @@ def _highlights(stats: Wrapped) -> list[htpy.Element]:
             )
         cards.append(
             _card(
-                "Your home station" if len(leaders) == 1 else "Your top stations",
+                f"{possessive} home station"
+                if len(leaders) == 1
+                else f"{possessive} top stations",
                 "broadcast",
                 " · ".join(leaders),
                 detail,
@@ -99,10 +108,11 @@ def _highlights(stats: Wrapped) -> list[htpy.Element]:
     if solo := tracks.get("solo"):
         cards.append(
             _card(
-                "Only you requested this",
+                f"Only {subject} requested this",
                 "vinyl",
                 _track(solo),
-                "Only your account had a fulfilled request for this song this year.",
+                f"Only {determiner} account had a fulfilled request "
+                "for this song this year.",
             )
         )
     if request := tracks.get("request"):
@@ -110,7 +120,7 @@ def _highlights(stats: Wrapped) -> list[htpy.Element]:
         if n > 1:
             cards.append(
                 _card(
-                    "Your signature request",
+                    f"{possessive} signature request",
                     "repeat",
                     _track(request),
                     f"{n:,} fulfilled requests." + _tie(request["ties"]),
@@ -119,7 +129,7 @@ def _highlights(stats: Wrapped) -> list[htpy.Element]:
         else:
             cards.append(
                 _card(
-                    "Your request collection",
+                    f"{possessive} request collection",
                     "collection",
                     _count(
                         stats["requested_tracks"], "distinct track", "distinct tracks"
@@ -134,9 +144,9 @@ def _highlights(stats: Wrapped) -> list[htpy.Element]:
                 "Worth the wait",
                 "hourglass-split",
                 _track(wait),
-                f"Your longest wait was {_wait(wait['value'])}."
+                f"{possessive} longest wait was {_wait(wait['value'])}."
                 + (
-                    f" Your median wait was {_wait(median)}."
+                    f" {determiner.capitalize()} median wait was {_wait(median)}."
                     if median is not None
                     else ""
                 ),
@@ -150,10 +160,10 @@ def _highlights(stats: Wrapped) -> list[htpy.Element]:
             dates += f" to {last:%b %d}"
         cards.append(
             _card(
-                "Your longest streak",
+                f"{possessive} longest streak",
                 "calendar-check",
                 _count(stats["streak_days"], "day", "days"),
-                f"{dates} · You voted or had a request fulfilled each day.",
+                f"{dates} · {pronoun} voted or had a request fulfilled each day.",
             )
         )
     if stats["five_star_count"]:
@@ -164,7 +174,7 @@ def _highlights(stats: Wrapped) -> list[htpy.Element]:
                 _count(stats["five_star_count"], "track", "tracks"),
                 [
                     htpy.p(".mb-2")[
-                        "Songs you rated this year that still have five stars. "
+                        f"Songs {subject} rated this year that still have five stars. "
                         "Most recent picks first."
                     ],
                     htpy.ul(".list-unstyled.mb-0")[
@@ -176,12 +186,15 @@ def _highlights(stats: Wrapped) -> list[htpy.Element]:
     return cards
 
 
-def _suggestion_highlights(stats: SuggestionStats) -> list[htpy.Element]:
+def _suggestion_highlights(
+    stats: SuggestionStats, owner_name: str | None
+) -> list[htpy.Element]:
+    possessive = f"{owner_name}'s" if owner_name else "Your"
     cards = []
     if stats.submitted:
         cards.append(
             _card(
-                "Your music suggestions",
+                f"{possessive} music suggestions",
                 "music-note-list",
                 _count(stats.submitted, "submission", "submissions"),
                 htpy.ul(".list-unstyled.mb-0")[
@@ -196,7 +209,7 @@ def _suggestion_highlights(stats: SuggestionStats) -> list[htpy.Element]:
         suggestion_id, title = stats.latest_completed
         cards.append(
             _card(
-                "Your suggestions marked complete",
+                f"{possessive} suggestions marked complete",
                 "check-circle",
                 _count(stats.completed, "suggestion", "suggestions"),
                 [
@@ -216,71 +229,247 @@ def _suggestion_highlights(stats: SuggestionStats) -> list[htpy.Element]:
                 "Suggestion discussions",
                 "chat-dots",
                 _count(stats.comments, "comment", "comments"),
-                f"You commented on {discussions}.",
+                f"{owner_name or 'You'} commented on {discussions}.",
             )
         )
     return cards
 
 
+def _navigation() -> htpy.Element:
+    return htpy.div(".g-1.pt-3.pb-3.row")[
+        _back_button(flask.url_for("index"), "Home"),
+        "role" in flask.session and _user_menu(),
+    ]
+
+
+def _cover(year: int, *content: htpy.Node) -> htpy.Element:
+    return htpy.header(".wrapped-cover")[
+        htpy.h1["Rainwave Wrapped ", htpy.span[str(year)]],
+        content,
+    ]
+
+
+def wrapped_unavailable(year: int, viewer_listeners: list[LinkedListener]) -> str:
+    return str(
+        _base(
+            htpy.main(".wrapped-page.mx-auto.pb-4")[
+                _navigation(),
+                _cover(
+                    year,
+                    htpy.p(".fs-5.mb-0")[
+                        "This Rainwave Wrapped profile is not publicly available."
+                    ],
+                ),
+                "role" in flask.session
+                and htpy.div(".d-flex.my-3")[_viewer_recap(viewer_listeners, year)],
+            ]
+        )
+    )
+
+
+def _year_menu(user_id: int | None, year: int, latest_year: int) -> htpy.Element:
+    years = range(latest_year, FIRST_YEAR - 1, -1)
+    if user_id is None:
+        return htpy.form(
+            ".d-flex.gap-2", method="post", action=flask.url_for("wrapped")
+        )[
+            htpy.select(".form-select", name="year", aria_label="Recap year")[
+                [htpy.option(value=y, selected=y == year)[str(y)] for y in years]
+            ],
+            htpy.button(".btn.btn-outline-secondary", type="submit")["Show"],
+        ]
+    return htpy.nav(".dropdown", aria_label="Recap year")[
+        htpy.button(
+            ".btn.btn-outline-secondary.dropdown-toggle",
+            type="button",
+            data_bs_toggle="dropdown",
+            aria_expanded="false",
+        )[str(year)],
+        htpy.ul(".dropdown-menu.overflow-auto", style="max-height: 50vh")[
+            [
+                htpy.li[
+                    htpy.a(
+                        class_=["dropdown-item", {"active": y == year}],
+                        aria_current="page" if y == year else None,
+                        href=flask.url_for("wrapped_profile", user_id=user_id, year=y),
+                    )[str(y)]
+                ]
+                for y in years
+            ]
+        ],
+    ]
+
+
+def _account_menu(
+    listeners: list[LinkedListener], user_id: int, year: int
+) -> htpy.Element:
+    return htpy.nav(".dropdown", aria_label="Rainwave account")[
+        htpy.button(
+            ".btn.btn-outline-secondary.dropdown-toggle",
+            type="button",
+            data_bs_toggle="dropdown",
+            aria_expanded="false",
+        )[f"Account #{user_id}"],
+        htpy.ul(".dropdown-menu")[
+            [
+                htpy.li[
+                    htpy.a(
+                        class_=["dropdown-item", {"active": u["user_id"] == user_id}],
+                        href=flask.url_for(
+                            "wrapped_profile", user_id=u["user_id"], year=year
+                        ),
+                    )[f"{u['user_name']} (#{u['user_id']})"]
+                ]
+                for u in listeners
+            ]
+        ],
+    ]
+
+
+def _viewer_recap(listeners: list[LinkedListener], year: int) -> htpy.Element:
+    label = "View your Wrapped"
+    if listeners:
+        return htpy.a(
+            ".btn.btn-primary.ms-auto",
+            href=flask.url_for(
+                "wrapped_profile", user_id=listeners[0]["user_id"], year=year
+            ),
+        )[label]
+    return htpy.form(".ms-auto", action=flask.url_for("wrapped"), method="post")[
+        htpy.input(type="hidden", name="year", value=year),
+        htpy.button(".btn.btn-primary", type="submit")[label],
+    ]
+
+
+def _sharing(
+    user_id: int, year: int, token: str, public_url: str | None
+) -> htpy.Element:
+    if public_url:
+        label = "Make private"
+        title = "Make your Wrapped private"
+        confirmation = (
+            "All your Rainwave Wrapped pages will become private. "
+            "You can share them again at any time. Do you want to continue?"
+        )
+        content = [
+            htpy.button(
+                "#copy-wrapped.btn.btn-outline-secondary",
+                type="button",
+                data_url=public_url,
+                aria_live="polite",
+            )[
+                htpy.i(".bi-copy.me-1", aria_hidden="true"),
+                htpy.span["Copy link"],
+            ],
+            htpy.script[
+                markupsafe.Markup("""
+                const copyButton = document.getElementById("copy-wrapped");
+                const copyLabel = copyButton.querySelector("span");
+                let resetCopyLabel;
+                copyButton.addEventListener("click", async () => {
+                    try {
+                        await navigator.clipboard.writeText(copyButton.dataset.url);
+                        copyLabel.textContent = "Copied";
+                    } catch {
+                        copyLabel.textContent = "Copy from the address bar";
+                    }
+                    clearTimeout(resetCopyLabel);
+                    resetCopyLabel = setTimeout(() => {
+                        copyLabel.textContent = "Copy link";
+                    }, 2500);
+                });
+            """)
+            ],
+        ]
+    else:
+        label = "Share"
+        title = "Share your Wrapped"
+        confirmation = (
+            "All your past and future Rainwave Wrapped pages will be public. "
+            "You can make them private again at any time. Do you want to continue?"
+        )
+        content = []
+    return htpy.div(".align-items-center.d-flex.flex-wrap.gap-2.ms-auto")[
+        content,
+        htpy.button(
+            ".btn.btn-outline-secondary" if public_url else ".btn.btn-primary",
+            type="button",
+            data_bs_toggle="modal",
+            data_bs_target="#wrapped-visibility",
+        )[htpy.i(".bi-lock.me-1" if public_url else ".bi-share.me-1"), label],
+        htpy.div(
+            "#wrapped-visibility.modal.fade",
+            tabindex="-1",
+            aria_hidden="true",
+            aria_labelledby="wrapped-visibility-title",
+            aria_describedby="wrapped-visibility-message",
+        )[
+            htpy.div(".modal-dialog.modal-dialog-centered")[
+                htpy.form(
+                    ".modal-content",
+                    method="post",
+                    action=flask.url_for("wrapped_profile", user_id=user_id, year=year),
+                )[
+                    htpy.input(type="hidden", name="csrf_token", value=token),
+                    htpy.div(".modal-header")[
+                        htpy.h2("#wrapped-visibility-title.modal-title.fs-5")[title],
+                        htpy.button(
+                            ".btn-close",
+                            type="button",
+                            data_bs_dismiss="modal",
+                            aria_label="Close",
+                        ),
+                    ],
+                    htpy.div("#wrapped-visibility-message.modal-body")[confirmation],
+                    htpy.div(".modal-footer")[
+                        htpy.button(
+                            ".btn.btn-secondary", type="button", data_bs_dismiss="modal"
+                        )["Cancel"],
+                        htpy.button(
+                            ".btn.btn-primary",
+                            type="submit",
+                            name="visibility",
+                            value="private" if public_url else "public",
+                        )[label],
+                    ],
+                ]
+            ]
+        ],
+    ]
+
+
 def wrapped_page(
     latest_year: int,
     through: dt.date,
-    listeners: list[LinkedListener],
-    selected: LinkedListener | None,
     stats: Wrapped | None,
     suggestions: SuggestionStats,
+    *,
+    display_name: str | None,
+    is_owner: bool,
+    avatar_url: str | None = None,
+    user_id: int | None = None,
+    viewer_listeners: list[LinkedListener] | None = None,
+    share_token: str | None = None,
+    public_url: str | None = None,
 ) -> str:
     year = through.year
-    display_name = flask.g.discord_display_name
-    account = selected["user_id"] if selected and len(listeners) > 1 else None
-    controls = htpy.div(".align-items-end.d-flex.flex-wrap.gap-2.my-3")[
-        htpy.nav(".dropdown", aria_label="Recap year")[
-            htpy.button(
-                ".btn.btn-outline-secondary.dropdown-toggle",
-                type="button",
-                data_bs_toggle="dropdown",
-                aria_expanded="false",
-            )[str(year)],
-            htpy.ul(".dropdown-menu.overflow-auto", style="max-height: 50vh")[
-                [
-                    htpy.li[
-                        htpy.a(
-                            class_=["dropdown-item", {"active": y == year}],
-                            aria_current="page" if y == year else None,
-                            href=flask.url_for("wrapped", year=y, account=account),
-                        )[str(y)]
-                    ]
-                    for y in range(latest_year, FIRST_YEAR - 1, -1)
-                ]
-            ],
-        ],
-        len(listeners) > 1
-        and htpy.form(
-            ".align-items-end.d-flex.flex-wrap.gap-2",
-            action=flask.url_for("wrapped", year=year),
-            method="get",
-        )[
-            htpy.div[
-                htpy.label(".form-label", for_="wrapped-account")["Rainwave account"],
-                htpy.select(
-                    "#wrapped-account.form-select", name="account", required=True
-                )[
-                    htpy.option(value="", selected=selected is None, disabled=True)[
-                        "Choose an account"
-                    ],
-                    [
-                        htpy.option(value=u["user_id"], selected=u == selected)[
-                            f"{u['user_name']} (#{u['user_id']})"
-                        ]
-                        for u in listeners
-                    ],
-                ],
-            ],
-            htpy.button(".btn.btn-primary", type="submit")["Show recap"],
-        ],
+    controls = htpy.div(".align-items-center.d-flex.flex-wrap.gap-2.my-3")[
+        _year_menu(user_id, year, latest_year),
+        is_owner
+        and user_id is not None
+        and viewer_listeners is not None
+        and len(viewer_listeners) > 1
+        and _account_menu(viewer_listeners, user_id, year),
+        not is_owner
+        and "role" in flask.session
+        and _viewer_recap(viewer_listeners or [], year),
+        user_id is not None
+        and share_token
+        and _sharing(user_id, year, share_token, public_url),
     ]
     totals = []
     cards = []
+    owner_name = None if is_owner else display_name
     if stats is not None:
         totals.extend(
             (
@@ -289,33 +478,38 @@ def wrapped_page(
                 ("Songs rated", stats["ratings"]),
             )
         )
-        cards.extend(_highlights(stats))
+        cards.extend(_highlights(stats, owner_name))
     totals.append(("Suggestions submitted", suggestions.submitted))
-    cards.extend(_suggestion_highlights(suggestions))
+    cards.extend(_suggestion_highlights(suggestions, owner_name))
 
     notice = None
-    if not listeners:
+    if user_id is None:
         notice = (
             "Your Discord account has no linked Rainwave listener. "
             "Ask Rainwave staff to check your account link to see your radio stats."
         )
-    elif selected is None:
-        notice = "Choose a Rainwave account to see its votes, requests, and ratings."
     elif not cards and not any(value for _, value in totals):
         notice = f"No radio or music suggestion activity recorded for {year}."
 
     return str(
         _base(
             htpy.main(".wrapped-page.mx-auto.pb-4")[
-                htpy.div(".g-1.pt-3.pb-3.row")[
-                    _back_button(flask.url_for("index"), "Home"), _user_menu()
-                ],
-                htpy.header(".wrapped-cover")[
-                    htpy.div[
-                        htpy.h1["Rainwave Wrapped ", htpy.span[str(year)]],
-                        htpy.p(".mb-0")[
-                            display_name and f"{display_name} · ",
-                            f"Jan 1 to {through:%b %d, %Y} UTC",
+                _navigation(),
+                _cover(
+                    year,
+                    htpy.div(".align-items-center.d-flex.gap-3.mt-4")[
+                        htpy.img(
+                            ".flex-shrink-0.rounded-circle",
+                            alt=f"Avatar for {display_name}",
+                            height=80,
+                            src=avatar_url,
+                            width=80,
+                        )
+                        if avatar_url
+                        else htpy.i(".bi-person-circle.display-1", aria_hidden="true"),
+                        htpy.div(".text-break")[
+                            htpy.div(".fs-4.fw-semibold")[display_name],
+                            htpy.p(".mb-0")[f"Jan 1 to {through:%b %d, %Y} UTC"],
                         ],
                     ],
                     htpy.dl(".wrapped-totals")[
@@ -324,7 +518,7 @@ def wrapped_page(
                             for label, value in totals
                         ],
                     ],
-                ],
+                ),
                 controls,
                 notice and htpy.p[notice],
                 cards and htpy.div(".wrapped-grid")[cards],
