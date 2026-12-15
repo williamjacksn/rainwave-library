@@ -4,7 +4,7 @@ import flask
 import htpy
 import markupsafe
 
-from rainwave_library.models.rainwave import channels
+from rainwave_library.models.rainwave import channel_colors, channels
 from rainwave_library.models.suggestions import Suggestion
 from rainwave_library.models.wrapped import (
     FIRST_YEAR,
@@ -71,18 +71,16 @@ def _station_card(stats: Wrapped, possessive: str, determiner: str) -> htpy.Elem
         name = channels.get(sid, f"Station {sid}")
         votes = station["votes"]
         share = votes / known
+        bar_style = f"width: {share:.5%}"
+        if colors := channel_colors.get(sid):
+            bar_style += f"; background-color: {colors[0]}"
         if votes == top:
             leaders.append(name)
         rows.append(
             htpy.tr[
                 htpy.th(".fw-normal.text-body", scope="row")[name],
                 htpy.td(".w-100", aria_hidden="true")[
-                    htpy.div(".wrapped-bar")[
-                        htpy.div(
-                            class_={"wrapped-leader": votes == top},
-                            style=f"width: {share:.5%}",
-                        )
-                    ]
+                    htpy.div(".wrapped-bar")[htpy.div(style=bar_style)]
                 ],
                 htpy.td[f"{votes:,}"],
                 htpy.td(".fw-semibold.text-body")[_vote_share(share)],

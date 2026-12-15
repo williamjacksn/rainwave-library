@@ -49,6 +49,16 @@ channels: dict[int | str, str] = {
     "a": "Fallback",
 }
 
+# Station colors from Rainwave's frontend/src/theme.css and badge text colors.
+channel_colors = {
+    1: ("#1f95e5", "#fff"),
+    2: ("#de641b", "#fff"),
+    3: ("#b7000f", "#fff"),
+    4: ("#6e439d", "#fff"),
+    5: ("#a8cb2b", "#000"),
+    6: ("#186e75", "#fff"),
+}
+
 
 class ChannelRootFolder(enum.StrEnum):
     label: str
@@ -78,13 +88,6 @@ class ChannelRootFolder(enum.StrEnum):
 
 
 def channel_badge(channel_id: int, *, primary: bool = False) -> htpy.Element:
-    channel_colors = {
-        1: ("#1f95e5", "#fff"),
-        2: ("#de641b", "#fff"),
-        3: ("#b7000f", "#fff"),
-        4: ("#6e439d", "#fff"),
-        6: ("#186e75", "#fff"),
-    }
     colors = channel_colors.get(channel_id)
     return htpy.span(
         ".badge.me-1",
