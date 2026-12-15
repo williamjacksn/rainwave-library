@@ -30,12 +30,18 @@ def set_profile_public(
 ) -> None:
     with con:
         if public:
+            # A new account link must not inherit the old owner's cached previews.
+            con.execute(
+                """
+                delete from wrapped_public_profiles
+                where rainwave_user_id = ? and discord_id <> ?
+                """,
+                (user_id, discord_id),
+            )
             con.execute(
                 """
                 insert into wrapped_public_profiles (rainwave_user_id, discord_id)
-                values (?, ?)
-                on conflict (rainwave_user_id) do update set
-                    discord_id = excluded.discord_id
+                values (?, ?) on conflict (rainwave_user_id) do nothing
                 """,
                 (user_id, discord_id),
             )
@@ -47,6 +53,33 @@ def set_profile_public(
                 """,
                 (user_id, discord_id),
             )
+
+
+def preview_get(con: sqlite3.Connection, user_id: int, year: int) -> bytes | None:
+    row = con.execute(
+        "select png from wrapped_previews where rainwave_user_id = ? and year = ?",
+        (user_id, year),
+    ).fetchone()
+    return row["png"] if row else None
+
+
+def preview_store(
+    con: sqlite3.Connection, user_id: int, discord_id: str, year: int, png: bytes
+) -> bytes | None:
+    # Recheck sharing atomically after rendering, keeping the first completed PNG.
+    with con:
+        con.execute(
+            """
+            insert into wrapped_previews (rainwave_user_id, year, png)
+            select rainwave_user_id, ?, ? from wrapped_public_profiles
+            where rainwave_user_id = ? and discord_id = ?
+            on conflict (rainwave_user_id, year) do nothing
+            """,
+            (year, png, user_id, discord_id),
+        )
+        if not profile_is_public(con, user_id, discord_id):
+            return None
+        return preview_get(con, user_id, year)
 
 
 @dataclass(frozen=True)

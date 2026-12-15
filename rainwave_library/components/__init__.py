@@ -70,6 +70,7 @@ from .tools import (
     get_ocremix_start,
 )
 from .wrapped import wrapped_page, wrapped_unavailable
+from .wrapped_preview import wrapped_preview
 
 __all__ = (
     "albums_detail",
@@ -141,5 +142,6 @@ __all__ = (
     "user_settings_index",
     "welcome",
     "wrapped_page",
+    "wrapped_preview",
     "wrapped_unavailable",
 )

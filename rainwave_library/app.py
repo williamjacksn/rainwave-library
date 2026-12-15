@@ -421,6 +421,49 @@ def wrapped_profile(user_id: str, year: str | None = None) -> werkzeug.Response:
     )
 
 
+@app.get(
+    "/wrapped/<int(max=2147483647):user_id>/<int(fixed_digits=4):year>/preview.png"
+)
+def wrapped_preview(user_id: int, year: int) -> flask.Response:
+    today = dt.datetime.now(dt.UTC).date()
+    wrapped = rainwave_library.models.wrapped
+    if not wrapped.FIRST_YEAR <= year <= wrapped.latest_released_year(today):
+        flask.abort(404)
+
+    db = app.config["RAINWAVE_DATABASE"]
+    discord_id = wrapped.profile_owner(db, user_id)
+    if not discord_id:
+        flask.abort(404)
+
+    through = min(today, dt.date(year, 12, 31))
+    storage = rainwave_library.models.storage
+    with closing(storage.connection_get(app.config["STORAGE_CNX"])) as con:
+        if not wrapped.profile_is_public(con, user_id, discord_id):
+            flask.abort(404)
+        png = wrapped.preview_get(con, user_id, year)
+        if png is None:
+            owner = storage.user_get(con, discord_id)
+            suggestions = wrapped.suggestion_stats(con, discord_id, through)
+            # End the read transaction before querying PostgreSQL and Discord.
+            con.commit()
+            stats = wrapped.listener_wrapped(db, user_id, through)
+            rendered = rainwave_library.components.wrapped_preview(
+                through,
+                stats,
+                suggestions,
+                display_name=(owner.display_name if owner else None)
+                or f"Rainwave listener #{user_id}",
+                avatar_url=owner.avatar_url if owner else None,
+            )
+            png = wrapped.preview_store(con, user_id, discord_id, year, rendered)
+            if png is None:
+                flask.abort(404)
+
+    response = flask.Response(png, mimetype="image/png")
+    response.cache_control.no_store = True
+    return response
+
+
 @app.route("/new-music-power-hours", methods=["GET"])
 @secure
 def new_music_power_hours() -> str:

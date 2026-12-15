@@ -1,5 +1,5 @@
 import datetime as dt
-from urllib.parse import urljoin
+import unicodedata
 
 import flask
 import htpy
@@ -17,6 +17,8 @@ from rainwave_library.models.wrapped import (
 )
 
 from .common import _back_button, _base, _user_menu
+
+PREVIEW_SIZE = (1200, 630)
 
 
 def _card(
@@ -517,10 +519,31 @@ def _sharing(
     ]
 
 
+def _preview_title(display_name: str | None, year: int) -> str:
+    recap = f"Rainwave Wrapped {year}"
+    name = " ".join((display_name or "").split())
+    if not name:
+        return recap
+
+    # Discord trims titles at 70 UTF-8 bytes. Keep the year and whole emoji.
+    title = f"{name}'s {recap}"
+    if len(title.encode()) <= 70:
+        return title
+    suffix = f"… · {recap}"
+    remaining = 70 - len(suffix.encode())
+    shortened = ""
+    for cluster in unicodedata.iter_graphemes(name):
+        text = str(cluster)
+        remaining -= len(text.encode())
+        if remaining < 0:
+            break
+        shortened += text
+    return shortened.rstrip() + suffix if shortened else recap
+
+
 def _preview_metadata(
     title: str,
     public_url: str,
-    avatar_url: str | None,
     stats: Wrapped,
     suggestions: SuggestionStats,
 ) -> htpy.Node:
@@ -534,14 +557,9 @@ def _preview_metadata(
         " · ".join(_count(n, singular, plural) for n, singular, plural in counts if n)
         or "A year of video game music on Rainwave."
     )
-    if avatar_url:
-        image = avatar_url
-        if image.startswith("https://cdn.discordapp.com/") and "?" not in image:
-            image += "?size=512"
-        image_alt = "Listener's Discord avatar"
-    else:
-        image = urljoin(public_url, flask.url_for("static", filename="wrapped.png"))
-        image_alt = "Orange Rainwave boombox on a navy background"
+    image = f"{public_url}/preview.png"
+    width, height = PREVIEW_SIZE
+    image_alt = f"{title} — {description}"
 
     return [
         htpy.link(rel="canonical", href=public_url),
@@ -553,13 +571,38 @@ def _preview_metadata(
         htpy.meta(property="og:title", content=title),
         htpy.meta(property="og:description", content=description),
         htpy.meta(property="og:image", content=image),
+        htpy.meta(property="og:image:type", content="image/png"),
+        htpy.meta(property="og:image:width", content=width),
+        htpy.meta(property="og:image:height", content=height),
         htpy.meta(property="og:image:alt", content=image_alt),
-        htpy.meta(name="twitter:card", content="summary"),
+        htpy.meta(name="twitter:card", content="summary_large_image"),
         htpy.meta(name="twitter:title", content=title),
         htpy.meta(name="twitter:description", content=description),
         htpy.meta(name="twitter:image", content=image),
+        htpy.meta(name="twitter:image:width", content=width),
+        htpy.meta(name="twitter:image:height", content=height),
         htpy.meta(name="twitter:image:alt", content=image_alt),
     ]
+
+
+def cover_dates(through: dt.date) -> str:
+    return f"Jan 1 to {through:%b %d, %Y} UTC"
+
+
+def cover_totals(
+    stats: Wrapped | None, suggestions: SuggestionStats
+) -> list[tuple[str, int]]:
+    totals = []
+    if stats is not None:
+        totals.extend(
+            (
+                ("Votes cast", stats["votes"]),
+                ("Fulfilled requests", stats["requests"]),
+                ("Songs rated", stats["ratings"]),
+            )
+        )
+    totals.append(("Suggestions submitted", suggestions.submitted))
+    return totals
 
 
 def wrapped_page(
@@ -591,28 +634,16 @@ def wrapped_page(
         and share_token
         and _sharing(user_id, year, share_token, public_url),
     ]
-    totals = []
+    totals = cover_totals(stats, suggestions)
     cards = []
     owner_name = None if is_owner else display_name
     title = None
     preview = None
     if stats is not None:
         if public_url:
-            title = f"Rainwave Wrapped {year}"
-            if display_name:
-                title = f"{display_name}'s {title}"
-            preview = _preview_metadata(
-                title, public_url, avatar_url, stats, suggestions
-            )
-        totals.extend(
-            (
-                ("Votes cast", stats["votes"]),
-                ("Fulfilled requests", stats["requests"]),
-                ("Songs rated", stats["ratings"]),
-            )
-        )
+            title = _preview_title(display_name, year)
+            preview = _preview_metadata(title, public_url, stats, suggestions)
         cards.extend(_highlights(stats, owner_name))
-    totals.append(("Suggestions submitted", suggestions.submitted))
     cards.extend(_suggestion_highlights(suggestions, owner_name))
 
     notice = None
@@ -642,7 +673,7 @@ def wrapped_page(
                         else htpy.i(".bi-person-circle.display-1", aria_hidden="true"),
                         htpy.div(".text-break")[
                             htpy.div(".fs-4.fw-semibold")[display_name],
-                            htpy.p(".mb-0")[f"Jan 1 to {through:%b %d, %Y} UTC"],
+                            htpy.p(".mb-0")[cover_dates(through)],
                         ],
                     ],
                     htpy.dl(".wrapped-totals")[

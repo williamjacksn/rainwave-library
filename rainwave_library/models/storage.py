@@ -2836,6 +2836,20 @@ def _migration_24(con: sqlite3.Connection) -> None:
     )
 
 
+def _migration_25(con: sqlite3.Connection) -> None:
+    con.execute(
+        """
+        create table wrapped_previews (
+            rainwave_user_id integer not null
+                references wrapped_public_profiles(rainwave_user_id) on delete cascade,
+            year integer not null,
+            png blob not null,
+            primary key (rainwave_user_id, year)
+        )
+        """
+    )
+
+
 MIGRATIONS = (
     _migration_1,
     _migration_2,
@@ -2861,6 +2875,7 @@ MIGRATIONS = (
     _migration_22,
     _migration_23,
     _migration_24,
+    _migration_25,
 )
 
 
