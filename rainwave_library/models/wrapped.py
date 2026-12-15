@@ -137,6 +137,11 @@ class TrackHighlight(Track):
     ties: int
 
 
+class CategoryHighlight(TypedDict):
+    names: list[str]
+    value: int
+
+
 class Station(TypedDict):
     sid: int
     votes: int
@@ -148,6 +153,7 @@ class Wrapped(TypedDict):
     requested_tracks: int
     ratings: int
     tracks: dict[str, TrackHighlight]
+    categories: dict[str, CategoryHighlight]
     stations: list[Station]
     median_wait: float | None
     streak_days: int
@@ -219,6 +225,19 @@ def listener_wrapped(
             union all
             select 'request', song_id, count(*) from requests
             where song_id is not null group by song_id
+        ), category_counts as (
+            select sc.kind, g.group_name, sum(sc.n) as n
+            from song_counts sc
+            join r4_song_group sg using (song_id)
+            join r4_groups g using (group_id)
+            where btrim(g.group_name) <> ''
+            group by sc.kind, g.group_name
+        ), top_categories as (
+            select distinct on (kind) kind, n,
+                array_agg(group_name order by group_name) as names
+            from category_counts
+            group by kind, n
+            order by kind, n desc
         ), picks as (
             (select distinct on (kind) kind, song_id, n,
                 count(*) over (partition by kind, n) as ties
@@ -266,6 +285,12 @@ def listener_wrapped(
                 from picks p left join r4_songs s using (song_id)
                 left join r4_albums a using (album_id)
             ), '{}') as tracks,
+            coalesce((
+                select jsonb_object_agg(kind, jsonb_build_object(
+                    'names', names, 'value', n
+                ))
+                from top_categories
+            ), '{}') as categories,
             coalesce((select jsonb_agg(st order by votes desc, sid)
                       from station_counts st), '[]') as stations,
             (select percentile_cont(0.5) within group (order by request_wait_time)

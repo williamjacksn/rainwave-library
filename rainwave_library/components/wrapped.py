@@ -8,6 +8,7 @@ from rainwave_library.models.rainwave import channel_colors, channels
 from rainwave_library.models.suggestions import Suggestion
 from rainwave_library.models.wrapped import (
     FIRST_YEAR,
+    CategoryHighlight,
     LinkedListener,
     SuggestionStats,
     Track,
@@ -117,6 +118,35 @@ def _station_card(stats: Wrapped, possessive: str, determiner: str) -> htpy.Elem
     )
 
 
+def _category_cards(
+    categories: dict[str, CategoryHighlight], possessive: str
+) -> list[htpy.Element]:
+    cards = []
+    for kind, unit, icon in (
+        ("vote", "vote", "hand-thumbs-up"),
+        ("request", "fulfilled request", "music-note-list"),
+    ):
+        if not (top := categories.get(kind)):
+            continue
+        names = top["names"]
+        label = "top category" if len(names) == 1 else "top categories"
+        detail = _count(top["value"], unit, f"{unit}s")
+        if len(names) > 1:
+            detail += " each"
+        if len(names) > 3:
+            others = _count(len(names) - 3, "other category", "other categories")
+            detail += f". Tied with {others}."
+        cards.append(
+            _card(
+                f"{possessive} {label} by {kind}s",
+                icon,
+                " · ".join(names[:3]),
+                detail,
+            )
+        )
+    return cards
+
+
 def _highlights(stats: Wrapped, owner_name: str | None) -> list[htpy.Element]:
     subject = owner_name or "you"
     possessive = f"{owner_name}'s" if owner_name else "Your"
@@ -138,6 +168,8 @@ def _highlights(stats: Wrapped, owner_name: str | None) -> list[htpy.Element]:
 
     if stats["stations"]:
         cards.append(_station_card(stats, possessive, determiner))
+
+    cards.extend(_category_cards(stats["categories"], possessive))
 
     if solo := tracks.get("solo"):
         cards.append(
