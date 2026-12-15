@@ -52,6 +52,73 @@ def _wait(seconds: float) -> str:
     return f"{mins}m {secs}s" if mins else f"{secs}s"
 
 
+def _vote_share(share: float) -> str:
+    if share < 0.001:
+        return "<0.1%"
+    if 0.999 < share < 1:
+        return ">99.9%"
+    return f"{share:.1%}".replace(".0%", "%")
+
+
+def _station_card(stats: Wrapped, possessive: str, determiner: str) -> htpy.Element:
+    stations = stats["stations"]
+    known = sum(station["votes"] for station in stations)
+    top = stations[0]["votes"]
+    leaders = []
+    rows = []
+    for station in stations:
+        sid = station["sid"]
+        name = channels.get(sid, f"Station {sid}")
+        votes = station["votes"]
+        share = votes / known
+        if votes == top:
+            leaders.append(name)
+        rows.append(
+            htpy.tr[
+                htpy.th(".fw-normal.text-body", scope="row")[name],
+                htpy.td(".w-100", aria_hidden="true")[
+                    htpy.div(".wrapped-bar")[
+                        htpy.div(
+                            class_={"wrapped-leader": votes == top},
+                            style=f"width: {share:.5%}",
+                        )
+                    ]
+                ],
+                htpy.td[f"{votes:,}"],
+                htpy.td(".fw-semibold.text-body")[_vote_share(share)],
+            ]
+        )
+
+    vote_label = (
+        f"{determiner} votes"
+        if known == stats["votes"]
+        else "votes with a known station"
+    )
+    summary = f"{_vote_share(top / known)} of {vote_label}"
+    if len(leaders) > 1:
+        summary += " each"
+    return _card(
+        f"{possessive} home station"
+        if len(leaders) == 1
+        else f"{possessive} top stations",
+        "broadcast",
+        " · ".join(leaders),
+        [
+            summary,
+            htpy.table(".wrapped-stations.mt-3.small", aria_label="Votes by station")[
+                htpy.thead[
+                    htpy.tr[
+                        htpy.th(colspan=2, scope="col")["Station"],
+                        htpy.th(scope="col")["Votes"],
+                        htpy.th(scope="col")["Share"],
+                    ]
+                ],
+                htpy.tbody[rows],
+            ],
+        ],
+    )
+
+
 def _highlights(stats: Wrapped, owner_name: str | None) -> list[htpy.Element]:
     subject = owner_name or "you"
     possessive = f"{owner_name}'s" if owner_name else "Your"
@@ -71,39 +138,8 @@ def _highlights(stats: Wrapped, owner_name: str | None) -> list[htpy.Element]:
             )
         )
 
-    if stations := stats["stations"]:
-        top = stations[0]["votes"]
-        leaders = [
-            channels.get(s["sid"], f"Station {s['sid']}")
-            for s in stations
-            if s["votes"] == top
-        ]
-        known = sum(s["votes"] for s in stations)
-        share = f"{top / known:.0%}"
-        votes = (
-            f"{determiner} votes"
-            if known == stats["votes"]
-            else "votes with a known station"
-        )
-        detail = f"{share} of {votes} went to {leaders[0]}."
-        if len(leaders) > 1:
-            detail = f"Each station received {share} of {votes}."
-        elif len(stations) > 1:
-            runner = stations[1]
-            name = channels.get(runner["sid"], f"Station {runner['sid']}")
-            detail += (
-                f" Next was {name} with {_count(runner['votes'], 'vote', 'votes')}."
-            )
-        cards.append(
-            _card(
-                f"{possessive} home station"
-                if len(leaders) == 1
-                else f"{possessive} top stations",
-                "broadcast",
-                " · ".join(leaders),
-                detail,
-            )
-        )
+    if stats["stations"]:
+        cards.append(_station_card(stats, possessive, determiner))
 
     if solo := tracks.get("solo"):
         cards.append(
