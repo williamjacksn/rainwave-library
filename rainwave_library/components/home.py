@@ -493,6 +493,11 @@ def welcome(role: str, *, show_wrapped: bool = False) -> str:
                     "Browse and manage Rainwave listener accounts",
                 ),
                 (
+                    "users",
+                    "Library users",
+                    "Browse Discord accounts saved in Library",
+                ),
+                (
                     "get_ocremix",
                     "OC ReMix",
                     "Download and tag remixes from ocremix.org",

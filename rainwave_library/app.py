@@ -215,7 +215,7 @@ def signed_in(f: typing.Callable) -> typing.Callable:
 def secure(f: typing.Callable) -> typing.Callable:
     @functools.wraps(f)
     def decorated_function(*args, **kwargs) -> werkzeug.Response:  # noqa: ANN002, ANN003
-        if "role" not in flask.session or flask.session.get("role") == "member":
+        if flask.session.get("role") != "staff":
             return flask.redirect(flask.url_for("index"))
         return f(*args, **kwargs)
 
@@ -1456,6 +1456,21 @@ def settings() -> str:
         protected=protected,
         result=result,
     )
+
+
+@app.route("/users", methods=["GET"])
+@secure
+def users() -> flask.Response:
+    query = flask.request.args.get("q", "").strip()
+    with closing(
+        rainwave_library.models.storage.connection_get(app.config["STORAGE_CNX"])
+    ) as con:
+        users_ = rainwave_library.models.storage.users_get(con, query=query)
+    response = flask.make_response(
+        rainwave_library.components.users_index(users_, query=query)
+    )
+    response.cache_control.no_store = True
+    return response
 
 
 @app.route("/user-settings", methods=["GET", "POST"])

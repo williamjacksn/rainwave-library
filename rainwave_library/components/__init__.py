@@ -69,6 +69,7 @@ from .tools import (
     get_ocremix_fetch,
     get_ocremix_start,
 )
+from .users import users_index
 from .wrapped import wrapped_page, wrapped_unavailable
 from .wrapped_preview import wrapped_preview
 
@@ -140,6 +141,7 @@ __all__ = (
     "suggestions_index",
     "suggestions_rows",
     "user_settings_index",
+    "users_index",
     "welcome",
     "wrapped_page",
     "wrapped_preview",

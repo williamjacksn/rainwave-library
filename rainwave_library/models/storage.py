@@ -1078,19 +1078,27 @@ def user_get(con: sqlite3.Connection, discord_id: str) -> User | None:
     return _user_from_row(row) if row is not None else None
 
 
-def staff_users_get(
+def users_get(
     con: sqlite3.Connection,
     *,
+    query: str = "",
+    role: str | None = None,
     exclude_discord_id: str | None = None,
 ) -> list[User]:
     rows = con.execute(
         """
         select *
         from users
-        where role = 'staff'
+        where (:role is null or role = :role)
             and (
                 :exclude_discord_id is null
                 or discord_id != :exclude_discord_id
+            )
+            and (
+                :query = ''
+                or instr(discord_id, :query)
+                or instr(lower(username), lower(:query))
+                or instr(lower(display_name), lower(:query))
             )
         order by
             coalesce(
@@ -1100,9 +1108,17 @@ def staff_users_get(
             ) collate nocase,
             discord_id
         """,
-        {"exclude_discord_id": exclude_discord_id},
+        {"role": role, "exclude_discord_id": exclude_discord_id, "query": query},
     ).fetchall()
     return [_user_from_row(row) for row in rows]
+
+
+def staff_users_get(
+    con: sqlite3.Connection,
+    *,
+    exclude_discord_id: str | None = None,
+) -> list[User]:
+    return users_get(con, role="staff", exclude_discord_id=exclude_discord_id)
 
 
 def user_upsert(
