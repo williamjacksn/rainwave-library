@@ -1159,6 +1159,20 @@ def user_upsert(
         raise
 
 
+def user_avatar_update(
+    con: sqlite3.Connection, discord_id: str, avatar_url: str | None
+) -> None:
+    with con:
+        con.execute(
+            """
+            update users
+            set avatar_url = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            where discord_id = ?
+            """,
+            (avatar_url, discord_id),
+        )
+
+
 def user_setting_get(
     con: sqlite3.Connection,
     discord_id: str,

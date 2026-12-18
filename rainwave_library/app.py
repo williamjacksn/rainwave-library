@@ -889,6 +889,7 @@ def impersonate_user() -> werkzeug.Response | str:
         return rainwave_library.components.impersonate_user()
 
     discord_user_id = flask.request.form.get("discord-user-id", "").strip()
+    refresh_avatar = flask.request.form.get("refresh-avatar") == "1"
     if not discord_user_id.isdigit() or not 0 < int(discord_user_id) < 2**64:
         return rainwave_library.components.impersonate_user(
             discord_user_id=discord_user_id,
@@ -903,44 +904,27 @@ def impersonate_user() -> werkzeug.Response | str:
             storage_cnx_,
             discord_user_id,
         )
-        use_stored_user = bool(
-            stored_user
-            and stored_user.username
-            and stored_user.display_name
-            and stored_user.role in {"member", "staff"}
-        )
-        bot_token = (
-            None
-            if use_stored_user
-            else rainwave_library.models.storage.setting_get(
-                storage_cnx_,
-                "discord/bot-token",
+        if stored_user is not None and (
+            not stored_user.username
+            or not stored_user.display_name
+            or stored_user.role not in {"member", "staff"}
+        ):
+            stored_user = None
+        if stored_user is None or refresh_avatar:
+            bot_token = rainwave_library.models.storage.setting_get(
+                storage_cnx_, "discord/bot-token"
             )
-        )
-        guild_id = (
-            None
-            if use_stored_user
-            else rainwave_library.models.storage.setting_get(
-                storage_cnx_,
-                "discord/guild-id",
+            guild_id = rainwave_library.models.storage.setting_get(
+                storage_cnx_, "discord/guild-id"
             )
-        )
-        staff_role_id = (
-            None
-            if use_stored_user
-            else rainwave_library.models.storage.setting_get(
-                storage_cnx_,
-                "discord/staff-role-id",
+            staff_role_id = rainwave_library.models.storage.setting_get(
+                storage_cnx_, "discord/staff-role-id"
             )
-        )
     finally:
         storage_cnx_.close()
 
-    if use_stored_user and stored_user is not None:
-        username = stored_user.username
-        display_name = stored_user.display_name
+    if stored_user is not None and not refresh_avatar:
         avatar_url = stored_user.avatar_url
-        role = stored_user.role
     else:
         if not bot_token or not guild_id:
             return rainwave_library.components.impersonate_user(
@@ -1059,21 +1043,28 @@ def impersonate_user() -> werkzeug.Response | str:
             )
         else:
             avatar_url = None
-        role = "staff" if staff_role_id in roles else "member"
-        storage_cnx_ = rainwave_library.models.storage.connection_get(
-            app.config["STORAGE_CNX"]
-        )
-        try:
-            rainwave_library.models.storage.user_upsert(
-                storage_cnx_,
-                discord_user_id,
-                username=username,
-                display_name=display_name,
-                avatar_url=avatar_url,
-                role=role,
-            )
-        finally:
-            storage_cnx_.close()
+        with closing(
+            rainwave_library.models.storage.connection_get(app.config["STORAGE_CNX"])
+        ) as con:
+            if stored_user is None:
+                role = "staff" if staff_role_id in roles else "member"
+                rainwave_library.models.storage.user_upsert(
+                    con,
+                    discord_user_id,
+                    username=username,
+                    display_name=display_name,
+                    avatar_url=avatar_url,
+                    role=role,
+                )
+            else:
+                rainwave_library.models.storage.user_avatar_update(
+                    con, discord_user_id, avatar_url
+                )
+
+    if stored_user is not None:
+        username = stored_user.username
+        display_name = stored_user.display_name
+        role = stored_user.role
 
     impersonator = {key: flask.session.get(key) for key in _IDENTITY_SESSION_KEYS}
     flask.session["impersonator"] = impersonator

@@ -45,6 +45,7 @@ def sign_in() -> str:
 
 
 def impersonate_user(discord_user_id: str = "", error: str | None = None) -> str:
+    refresh_avatar = flask.request.form.get("refresh-avatar") == "1"
     content = [
         htpy.div(".g-1.pt-3.row")[
             _back_button(flask.url_for("index"), "Home"), _user_menu()
@@ -73,6 +74,18 @@ def impersonate_user(discord_user_id: str = "", error: str | None = None) -> str
                             htpy.div(".form-text")[
                                 "The session will use member permissions until you "
                                 "stop impersonating."
+                            ],
+                            htpy.div(".form-check.mt-3")[
+                                htpy.input(
+                                    "#refresh-avatar.form-check-input",
+                                    checked=refresh_avatar,
+                                    name="refresh-avatar",
+                                    type="checkbox",
+                                    value="1",
+                                ),
+                                htpy.label(".form-check-label", for_="refresh-avatar")[
+                                    "Refresh avatar from Discord"
+                                ],
                             ],
                             htpy.button(
                                 ".btn.btn-warning.mt-3",
