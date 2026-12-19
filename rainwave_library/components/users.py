@@ -38,7 +38,7 @@ def _timestamp(value: str) -> htpy.Element:
     ]
 
 
-def users_index(users: list[User], *, query: str = "") -> str:
+def users_index(users: list[User], *, public_owners: set[str], query: str = "") -> str:
     rows = [
         htpy.tr[
             htpy.th(".fw-normal", scope="row")[_user_identity(user)],
@@ -48,6 +48,11 @@ def users_index(users: list[User], *, query: str = "") -> str:
                 if user.role == "staff"
                 else "Member"
             ],
+            htpy.td[
+                htpy.span(".badge.text-bg-success")["Public"]
+                if user.discord_id in public_owners
+                else htpy.span(".text-nowrap.text-secondary")["Not public"]
+            ],
             htpy.td[_timestamp(user.created_at)],
             htpy.td[_timestamp(user.updated_at)],
         ]
@@ -56,7 +61,7 @@ def users_index(users: list[User], *, query: str = "") -> str:
     if not rows:
         rows.append(
             htpy.tr[
-                htpy.td(".py-4.text-center.text-secondary", colspan=5)[
+                htpy.td(".py-4.text-center.text-secondary", colspan=6)[
                     "No users matched your search."
                     if query
                     else "No Library users yet."
@@ -96,6 +101,7 @@ def users_index(users: list[User], *, query: str = "") -> str:
                         htpy.th(scope="col")["User"],
                         htpy.th(scope="col")["Discord ID"],
                         htpy.th(scope="col")["Role"],
+                        htpy.th(scope="col")["Wrapped"],
                         htpy.th(scope="col")["Created (UTC)"],
                         htpy.th(scope="col")["Updated (UTC)"],
                     ]

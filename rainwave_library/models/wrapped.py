@@ -25,6 +25,37 @@ def profile_is_public(con: sqlite3.Connection, user_id: int, discord_id: str) ->
     return row is not None
 
 
+def public_profile_links(
+    con: sqlite3.Connection, discord_ids: set[str]
+) -> dict[int, str]:
+    rows = con.execute(
+        "select rainwave_user_id, discord_id from wrapped_public_profiles"
+    )
+    return {
+        row["rainwave_user_id"]: row["discord_id"]
+        for row in rows
+        if row["discord_id"] in discord_ids
+    }
+
+
+def public_profile_owners(db: fort.PostgresDatabase, links: dict[int, str]) -> set[str]:
+    if not links:
+        return set()
+    # A listener may have changed owners since sharing was enabled.
+    rows = db.q(
+        """
+        select user_id, discord_user_id from phpbb_users
+        where user_id = any(%(user_ids)s) and user_id > 1 and user_type <> 2
+        """,
+        {"user_ids": list(links)},
+    )
+    return {
+        links[row["user_id"]]
+        for row in rows
+        if links[row["user_id"]] == str(row["discord_user_id"])
+    }
+
+
 def set_profile_public(
     con: sqlite3.Connection, user_id: int, discord_id: str, *, public: bool
 ) -> None:

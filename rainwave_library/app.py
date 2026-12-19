@@ -1466,8 +1466,16 @@ def users() -> flask.Response:
         rainwave_library.models.storage.connection_get(app.config["STORAGE_CNX"])
     ) as con:
         users_ = rainwave_library.models.storage.users_get(con, query=query)
+        links = rainwave_library.models.wrapped.public_profile_links(
+            con, {user.discord_id for user in users_}
+        )
+    public_owners = rainwave_library.models.wrapped.public_profile_owners(
+        app.config["RAINWAVE_DATABASE"], links
+    )
     response = flask.make_response(
-        rainwave_library.components.users_index(users_, query=query)
+        rainwave_library.components.users_index(
+            users_, public_owners=public_owners, query=query
+        )
     )
     response.cache_control.no_store = True
     return response
