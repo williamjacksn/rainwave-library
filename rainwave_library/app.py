@@ -2929,6 +2929,7 @@ def _suggestion_staged_file_get(
 @secure
 def suggestion_file_preview(suggestion_id: str) -> flask.Response:
     image_types = {
+        ".gif": "image/gif",
         ".jpeg": "image/jpeg",
         ".jpg": "image/jpeg",
         ".png": "image/png",
